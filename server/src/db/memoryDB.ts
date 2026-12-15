@@ -2,7 +2,6 @@
 // Updating files in the config.dbFolder will re-trigger job deletion and creation
 // This only keeps track of if the alarm is running, since we can't get that programmatically from the pod
 import { Low, Memory } from 'lowdb';
-import type { BaseStatus } from '../routes/baseControl/baseControlSchema.js';
 
 type SideState = {
   isAlarmVibrating: boolean;
@@ -14,7 +13,6 @@ type SideState = {
 type MemoryDB = {
   left: SideState;
   right: SideState;
-  baseStatus?: BaseStatus;
 };
 
 const defaultMemoryDB: MemoryDB = {
