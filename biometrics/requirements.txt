@@ -1,0 +1,6 @@
+numpy
+scipy
+pandas
+cbor2
+watchdog
+nats-py
