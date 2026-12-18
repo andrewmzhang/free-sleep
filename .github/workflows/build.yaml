@@ -12,6 +12,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -51,17 +53,10 @@ jobs:
           mkdir -p free-sleep-main/server/
           mv server/dist server/public free-sleep-main/
 
-      - name: Upload artifact (branch name)
-        uses: actions/upload-artifact@v7
+      - name: Deploy to deploy branch
+        # Only deploy on pushes to main, not on pull requests
+        if: github.event_name != 'pull_request'
+        uses: JamesIves/github-pages-deploy-action@v4
         with:
-          name: ${{ github.head_ref || github.ref_name }}
-          overwrite: true
-          path: free-sleep-main
-          compression-level: '9'
-
-      - name: Upload artifact (commit hash)
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ github.sha }}.zip
-          path: free-sleep-main
-          compression-level: '9'
+          branch: deploy
+          folder: free-sleep-main
