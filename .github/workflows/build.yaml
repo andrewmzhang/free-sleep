@@ -48,12 +48,12 @@ jobs:
 
       - name: Package server output
         run: |
-          mkdir -p free-sleep-main
+          mkdir -p free-sleep-main/server/
           mv server/dist server/public free-sleep-main/
-          zip -r free-sleep-main.zip free-sleep-main
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: free-sleep-main
-          path: free-sleep-main.zip
+          name: ${{ github.head_ref || github.ref_name }}
+          path: free-sleep-main
+          compression-level: '9'
