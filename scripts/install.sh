@@ -212,6 +212,7 @@ WorkingDirectory=$SERVER_DIR
 Restart=always
 User=$USERNAME
 Environment=NODE_ENV=production
+ENVIRONMENT=LOG_LEVEL=warn
 Environment=VOLTA_HOME=/home/$USERNAME/.volta
 Environment=PATH=/home/$USERNAME/.volta/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 

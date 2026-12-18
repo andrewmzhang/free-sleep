@@ -15,12 +15,6 @@ export default function Navbar() {
   const { data: serverInfo, isError: versionError } = useServerInfo();
   const { data: baseStatus } = useBaseStatus();
 
-  // DEBUG: log base status whenever it changes. Remove when done.
-  useEffect(() => {
-    // eslint-disable-next-line no-console
-    console.debug('[DEBUG] baseStatus', baseStatus);
-  }, [baseStatus]);
-
   const updateAvailable = Boolean(serverInfo?.updateAvailable) && !versionError;
   const activePage = getPageForPath(pathname);
 
