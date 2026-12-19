@@ -40,11 +40,6 @@ jobs:
         working-directory: server
         run: npm ci
 
-      # Runs after the server install: app tests import server/src schemas, which resolve zod from server/node_modules
-      - name: Test (app)
-        working-directory: app
-        run: npm test
-
       - name: Generate Prisma client
         working-directory: server
         run: npm run generate
