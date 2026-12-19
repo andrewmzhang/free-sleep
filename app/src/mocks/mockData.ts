@@ -421,6 +421,17 @@ const createServerStatus = (): ServerStatus => ({
     description: 'Temperature automation',
     message: '',
   },
+  emmc: {
+    name: 'eMMC wear',
+    status: 'healthy',
+    description: [
+      'Estimated storage lifetime used, reported in 10% ranges.',
+      'Type A: 0–10% lifetime used (0x01)',
+      'Type B: 0–10% lifetime used (0x01)',
+      'Pre end-of-life: Normal (less than 80% of reserve blocks used) (0x01)',
+    ].join('\n'),
+    message: '',
+  },
   analyzeSleepLeft: {
     name: 'Analyze sleep - left',
     status: 'healthy',
@@ -618,10 +629,8 @@ export const filterByQuery = <T extends { side?: Side }>(records: T[], filters: 
     if (Number.isFinite(start) && start !== undefined && timestamp < start) {
       return false;
     }
-    if (Number.isFinite(end) && end !== undefined && timestamp > end) {
-      return false;
-    }
-    return true;
+    return !(Number.isFinite(end) && end !== undefined && timestamp > end);
+
   });
 };
 
@@ -631,4 +640,3 @@ export const handleJobs = (jobs: Jobs) => {
     appendLogEntry('free-sleep.log', `[${timestamp}] INFO Job executed: ${job}`);
   });
 };
-
