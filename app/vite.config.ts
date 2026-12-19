@@ -14,6 +14,7 @@ export default defineConfig({
   },
   build: {
     sourcemap: !isDemoMode,
+    minify: false,
     outDir: isDemoMode ? './dist/' : '../server/public/',
     rolldownOptions: {
       output: {

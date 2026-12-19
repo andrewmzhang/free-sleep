@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [ opened, synchronize, reopened, closed ]
     branches:
       - main
 
@@ -12,8 +13,11 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    # Skip the build when a PR is closed; the cleanup job handles that event
+    if: github.event.action != 'closed'
     permissions:
       contents: write
+      pull-requests: write
 
     steps:
       - name: Checkout repository
@@ -42,11 +46,11 @@ jobs:
 
       - name: Build (server)
         working-directory: server
-        run: npm run build:pr
+        run: npm run build
 
       - name: Build (app)
         working-directory: app
-        run: npm run build:pr
+        run: npm run build
 
       - name: Package server output
         run: |
@@ -59,6 +63,102 @@ jobs:
           mv server/.env.pod free-sleep-main/server/
           mv biometrics free-sleep-main/
 
+      - name: Write diff against deploy branch
+        run: |
+          rm -rf deploy-current
+          mkdir deploy-current
+          if git fetch --no-tags --depth=1 origin deploy; then
+            git archive FETCH_HEAD | tar -x -C deploy-current
+          else
+            echo "No existing deploy branch; diffing against an empty tree"
+          fi
+          # diff exits 1 when differences exist; only treat exit codes >1 as failure
+          diff -ruN -x README.md -x deploy.diff deploy-current free-sleep-main > deploy.diff.tmp || [ $? -eq 1 ]
+          mv deploy.diff.tmp free-sleep-main/deploy.diff
+          {
+            cat <<'EOF'
+          # free-sleep deploy
+
+          ## Applying the deploy diff
+
+          The diff below contains the changes between the previous deploy branch contents
+          and the current deploy branch (sans this README.md and deploy.diff itself).
+
+          To apply it, copy and paste the block below into a terminal:
+
+          ```sh
+          # Switch to dac user and change into repo root:
+          sudo su - dac
+          cd ~/free-sleep-main/
+
+          # Apply the diff
+          patch -p1 <<'PATCH'
+          EOF
+            cat free-sleep-main/deploy.diff
+            cat <<'EOF'
+          PATCH
+          
+          # Or alternatively for file-based patching
+          # Apply
+          patch -p1 < deploy.diff
+          
+          # Dry run first (no files changed)
+          patch -p1 --dry-run < deploy.diff
+
+          # Apply
+          patch -p1 < deploy.diff
+          ```
+          
+          README.md and deploy.diff files are excluded from the diff.
+          EOF
+          } > free-sleep-main/README.md
+
+      - name: Deploy to per-branch deploy branch
+        # Only deploy pull requests to their own deploy-<branch> branch; pushes to main use the deploy branch below
+        if: github.event_name == 'pull_request'
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: deploy-${{ github.head_ref }}
+          folder: free-sleep-main
+          single-commit: true
+
+      - name: Get deploy branch commit
+        id: deploy_sha
+        if: github.event_name == 'pull_request'
+        env:
+          DEPLOY_BRANCH: deploy-${{ github.head_ref }}
+        run: |
+          # Read the deploy branch head after the deploy step has pushed to it
+          sha=$(git ls-remote origin "refs/heads/$DEPLOY_BRANCH" | cut -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Comment deploy branch link on pull request
+        # Adds (or updates) one comment on the PR pointing at its deploy-<branch> branch
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          DEPLOY_BRANCH: deploy-${{ github.head_ref }}
+          DEPLOY_SHA: ${{ steps.deploy_sha.outputs.sha }}
+        with:
+          script: |
+            const marker = '<!-- free-sleep-deploy-link -->';
+            const branch = process.env.DEPLOY_BRANCH;
+            const sha = process.env.DEPLOY_SHA;
+            const { owner, repo } = context.repo;
+            const branchUrl = `https://github.com/${owner}/${repo}/tree/${branch}`;
+            const commitLine = sha
+              ? `Deploy commit: [\`${sha.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${sha})\n`
+              : '';
+            const body = `${marker}\nDeploy branch for this PR: [\`${branch}\`](${branchUrl})\n${commitLine}\nDiff and apply instructions are in that branch's README.md.`;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
       - name: Deploy to deploy branch
         # Only deploy on pushes to main, not on pull requests
         if: github.event_name != 'pull_request'
@@ -66,3 +166,25 @@ jobs:
         with:
           branch: deploy
           folder: free-sleep-main
+
+  cleanup:
+    name: Delete PR deploy branch
+    runs-on: ubuntu-latest
+    # Runs only when a PR is closed (merged or not)
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    permissions:
+      contents: write
+
+    steps:
+      - name: Delete deploy-<branch> branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEPLOY_BRANCH: deploy-${{ github.head_ref }}
+        run: |
+          # 404 means the branch was never created (e.g. fork PR or deploy failed); treat as success
+          if gh api -X DELETE "repos/$REPO/git/refs/heads/$DEPLOY_BRANCH"; then
+            echo "Deleted $DEPLOY_BRANCH"
+          else
+            echo "::notice::$DEPLOY_BRANCH not deleted (may not exist)"
+          fi
