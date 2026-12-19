@@ -36,6 +36,10 @@ jobs:
         working-directory: app
         run: npm ci
 
+      - name: Test (app)
+        working-directory: app
+        run: npm test
+
       - name: Install dependencies (server)
         working-directory: server
         run: npm ci
