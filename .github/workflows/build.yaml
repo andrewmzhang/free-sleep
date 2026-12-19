@@ -80,7 +80,7 @@ jobs:
           diff -ruN -x README.md -x deploy.diff deploy-current free-sleep-main > deploy.diff.tmp || [ $? -eq 1 ]
           mv deploy.diff.tmp free-sleep-main/deploy.diff
           {
-            cat <<'EOF'
+            cat <<'README_EOF'
           # free-sleep deploy
 
           ## Applying the deploy diff
@@ -96,10 +96,10 @@ jobs:
           cd ~/free-sleep-main/
 
           # Apply the diff
-          patch -p1 <<'PATCH'
-          EOF
+          patch -p1 --dry-run <<'PATCH'
+          README_EOF
             cat free-sleep-main/deploy.diff
-            cat <<'EOF'
+            cat <<'README_EOF'
           PATCH
           
           # Or alternatively for file-based patching
@@ -114,7 +114,7 @@ jobs:
           ```
           
           README.md and deploy.diff files are excluded from the diff.
-          EOF
+          README_EOF
           } > free-sleep-main/README.md
 
       - name: Deploy to per-branch deploy branch
@@ -153,7 +153,20 @@ jobs:
             const commitLine = sha
               ? `Deploy commit: [\`${sha.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${sha})\n`
               : '';
-            const body = `${marker}\nDeploy branch for this PR: [\`${branch}\`](${branchUrl})\n${commitLine}\nDiff and apply instructions are in that branch's README.md.`;
+            // Include the generated deploy diff when it is under 100 lines; otherwise note that it was omitted.
+            const fs = require('fs');
+            const diffLimit = 100;
+            let diffSection = '';
+            if (fs.existsSync('free-sleep-main/deploy.diff')) {
+              const diffText = fs.readFileSync('free-sleep-main/deploy.diff', 'utf8');
+              const diffLines = diffText.split('\n').length - (diffText.endsWith('\n') ? 1 : 0);
+              if (diffLines < diffLimit) {
+                diffSection = `\n<details><summary>Deploy diff (${diffLines} lines)</summary>\n\n\`\`\`\`diff\n${diffText}\`\`\`\`\n</details>\n`;
+              } else {
+                diffSection = `\nDeploy diff omitted: ${diffLines} lines (limit is ${diffLimit}). See the deploy branch README.md.\n`;
+              }
+            }
+            const body = `${marker}\nDeploy branch for this PR: [\`${branch}\`](${branchUrl})\n${commitLine}\nDiff and apply instructions are in that branch's README.md.${diffSection}`;
             const issue_number = context.issue.number;
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
             const existing = comments.find(c => c.body && c.body.includes(marker));
