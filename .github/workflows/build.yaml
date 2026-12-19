@@ -11,7 +11,10 @@ on:
 
 env:
   # Maximum deploy diff length (in lines) that is embedded in the PR comment
-  DEPLOY_DIFF_LINE_LIMIT: 100
+  DEPLOY_DIFF_LINE_LIMIT: 500
+  # Maximum deploy diff size (in bytes) embedded in the PR comment; GitHub rejects comment
+  # bodies over 65536 chars, so keep headroom for the surrounding text
+  DEPLOY_DIFF_BYTE_LIMIT: 50000
 
 jobs:
   build:
@@ -153,17 +156,19 @@ jobs:
             const commitLine = sha
               ? `Deploy commit: [\`${sha.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${sha})\n`
               : '';
-            // Include the generated deploy diff when it is under the limit; otherwise note that it was omitted.
+            // Include the generated deploy diff when it is under both the line and byte limits; otherwise note that it was omitted.
             const fs = require('fs');
             const diffLimit = Number(process.env.DEPLOY_DIFF_LINE_LIMIT);
+            const byteLimit = Number(process.env.DEPLOY_DIFF_BYTE_LIMIT);
             let diffSection = '';
             if (fs.existsSync('free-sleep-main/deploy.diff')) {
               const diffText = fs.readFileSync('free-sleep-main/deploy.diff', 'utf8');
               const diffLines = diffText.split('\n').length - (diffText.endsWith('\n') ? 1 : 0);
-              if (diffLines < diffLimit) {
+              const diffBytes = Buffer.byteLength(diffText, 'utf8');
+              if (diffLines < diffLimit && diffBytes < byteLimit) {
                 diffSection = `\n<details><summary>Deploy diff (${diffLines} lines)</summary>\n\n\`\`\`\`diff\n${diffText}\`\`\`\`\n</details>\n`;
               } else {
-                diffSection = `\nDeploy diff omitted: ${diffLines} lines (limit is ${diffLimit}). See the deploy branch README.md.\n`;
+                diffSection = `\nDeploy diff omitted: ${diffLines} lines, ${diffBytes} bytes (limits: ${diffLimit} lines, ${byteLimit} bytes). See the deploy branch README.md.\n`;
               }
             }
             const updated = new Intl.DateTimeFormat('en-US', {
