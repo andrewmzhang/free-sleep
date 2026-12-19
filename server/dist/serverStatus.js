@@ -2,6 +2,7 @@ import { isSystemDateValid } from './jobs/isSystemDateValid.js';
 import servicesDB from './db/services.js';
 import { prisma } from './db/prisma.js';
 import moment from 'moment-timezone';
+import { loadEmmcHealth } from './system/emmcHealth.js';
 class ServerStatus {
     static instance;
     status;
@@ -146,6 +147,7 @@ class ServerStatus {
         await this.updateDB();
         await this.updateServices();
         this.updateSystemDate();
+        this.status.emmc = await loadEmmcHealth();
         return this.status;
     }
 }
