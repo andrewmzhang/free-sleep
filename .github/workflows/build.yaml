@@ -70,6 +70,14 @@ jobs:
           mv server/.env.pod free-sleep-main/server/
           mv biometrics free-sleep-main/
 
+      - name: Check generated files use spaces only
+        run: |
+          # Fails the build if any text file in the package has a tab character
+          if grep -rIl $'\t' free-sleep-main; then
+            echo "::error::Tab characters found in the files listed above; generated output must use spaces only"
+            exit 1
+          fi
+
       - name: Write diff against deploy branch
         run: |
           rm -rf deploy-current
@@ -81,6 +89,15 @@ jobs:
           fi
           # diff exits 1 when differences exist; only treat exit codes >1 as failure
           diff -ruN -x README.md -x deploy.diff deploy-current free-sleep-main > deploy.diff.tmp || [ $? -eq 1 ]
+          # Drop the "diff -ruN ..." command-echo lines (not part of the unified diff format), and rewrite
+          # the file headers to a/free-sleep/ and b/free-sleep/ prefixes so patch -p1 resolves to free-sleep/<path>,
+          # and drop the timestamps after each path (patch does not need them, and a lost separator breaks parsing)
+          sed -i -E \
+            -e '/^diff -ruN /d' \
+            -e 's#^--- deploy-current/#--- a/free-sleep/#' \
+            -e 's#^\+\+\+ free-sleep-main/#+++ b/free-sleep/#' \
+            -e 's#^(---|[+][+][+]) ([^[:space:]]+)[[:space:]].*$#\1 \2#' \
+            deploy.diff.tmp
           mv deploy.diff.tmp free-sleep-main/deploy.diff
           {
             cat <<'README_EOF'
@@ -96,15 +113,16 @@ jobs:
           ```sh
           # Switch to dac user and change into repo root:
           sudo su - dac
-          cd ~/free-sleep-main/
+          cd ~/
 
           # Apply the diff
-          patch -p1 --dry-run <<'PATCH'
           README_EOF
+            # Emit the patch block with the diff inline; the heredoc above must not contain a stray terminator
+            echo "patch -p1 --dry-run <<'PATCH'"
             cat free-sleep-main/deploy.diff
+            echo "PATCH"
             cat <<'README_EOF'
-          PATCH
-          
+
           # Or alternatively for file-based patching
           # Apply
           patch -p1 < deploy.diff
@@ -166,7 +184,9 @@ jobs:
               const diffLines = diffText.split('\n').length - (diffText.endsWith('\n') ? 1 : 0);
               const diffBytes = Buffer.byteLength(diffText, 'utf8');
               if (diffLines < diffLimit && diffBytes < byteLimit) {
-                diffSection = `\n<details><summary>Deploy diff (${diffLines} lines)</summary>\n\n\`\`\`\`diff\n${diffText}\`\`\`\`\n</details>\n`;
+                // The heredoc terminator must sit on its own line, so make sure the diff ends with a newline first.
+                const patchBody = diffText.endsWith('\n') ? diffText : `${diffText}\n`;
+                diffSection = `\n<details><summary>Deploy diff (${diffLines} lines)</summary>\n\n\`\`\`\`sh\npatch -p1 --dry-run <<'PATCH'\n${patchBody}PATCH\n\`\`\`\`\n</details>\n`;
               } else {
                 diffSection = `\nDeploy diff omitted: ${diffLines} lines, ${diffBytes} bytes (limits: ${diffLimit} lines, ${byteLimit} bytes). See the deploy branch README.md.\n`;
               }
