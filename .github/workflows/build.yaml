@@ -9,6 +9,10 @@ on:
     branches:
       - main
 
+env:
+  # Maximum deploy diff length (in lines) that is embedded in the PR comment
+  DEPLOY_DIFF_LINE_LIMIT: 100
+
 jobs:
   build:
     name: Build
@@ -149,9 +153,9 @@ jobs:
             const commitLine = sha
               ? `Deploy commit: [\`${sha.slice(0, 7)}\`](https://github.com/${owner}/${repo}/commit/${sha})\n`
               : '';
-            // Include the generated deploy diff when it is under 100 lines; otherwise note that it was omitted.
+            // Include the generated deploy diff when it is under the limit; otherwise note that it was omitted.
             const fs = require('fs');
-            const diffLimit = 100;
+            const diffLimit = Number(process.env.DEPLOY_DIFF_LINE_LIMIT);
             let diffSection = '';
             if (fs.existsSync('free-sleep-main/deploy.diff')) {
               const diffText = fs.readFileSync('free-sleep-main/deploy.diff', 'utf8');
