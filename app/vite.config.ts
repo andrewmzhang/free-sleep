@@ -3,8 +3,21 @@ import react from '@vitejs/plugin-react';
 
 const isDemoMode = process.env.VITE_ENV === 'demo';
 
+// Generated output must use spaces only. Third-party code is emitted with tab indentation,
+// so convert tabs in the emitted chunks. The build check in CI fails if any tab survives.
+const spacesOnlyOutput = {
+  name: 'spaces-only-output',
+  generateBundle(_options: unknown, bundle: Record<string, { type: string; code?: string }>) {
+    for (const file of Object.values(bundle)) {
+      if (file.type === 'chunk' && file.code !== undefined) {
+        file.code = file.code.replace(/\t/g, '    ');
+      }
+    }
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), spacesOnlyOutput],
   resolve: {
     tsconfigPaths: true,
   },

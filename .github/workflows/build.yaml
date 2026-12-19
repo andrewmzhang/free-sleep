@@ -70,6 +70,14 @@ jobs:
           mv server/.env.pod free-sleep-main/server/
           mv biometrics free-sleep-main/
 
+      - name: Check generated files use spaces only
+        run: |
+          # Fails the build if any text file in the package has a tab character
+          if grep -rIl $'\t' free-sleep-main; then
+            echo "::error::Tab characters found in the files listed above; generated output must use spaces only"
+            exit 1
+          fi
+
       - name: Write diff against deploy branch
         run: |
           rm -rf deploy-current
