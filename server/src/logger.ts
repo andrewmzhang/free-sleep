@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import winston from 'winston';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { format as utilFormat } from 'node:util';
 
 const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const;
 type LogLevel = (typeof LOG_LEVELS)[number];
 const DEFAULT_LOG_LEVEL: LogLevel = 'warn';
+const DEFAULT_LOG_TIMEZONE = 'America/Chicago';
 
 const isLogLevel = (value: string): value is LogLevel => (LOG_LEVELS as readonly string[]).includes(value);
 
@@ -18,6 +19,17 @@ function resolveLogLevel(): LogLevel {
   console.warn(`Unknown LOG_LEVEL '${process.env.LOG_LEVEL}', using '${DEFAULT_LOG_LEVEL}'. Valid levels: ${LOG_LEVELS.join(', ')}`);
   return DEFAULT_LOG_LEVEL;
 }
+
+// Reads LOG_TIMEZONE (an IANA name such as America/Chicago). Falls back to the default when it is unset or unknown.
+function resolveLogTimeZone(): string {
+  const requested = (process.env.LOG_TIMEZONE || '').trim();
+  if (!requested) return DEFAULT_LOG_TIMEZONE;
+  if (moment.tz.zone(requested)) return requested;
+  console.warn(`Unknown LOG_TIMEZONE '${requested}', using '${DEFAULT_LOG_TIMEZONE}'.`);
+  return DEFAULT_LOG_TIMEZONE;
+}
+
+const LOG_TIMEZONE = resolveLogTimeZone();
 
 // Adds a file transport under <DATA_FOLDER>/logs when that folder is writable. Otherwise logs go to the console only.
 function createFileTransports(): winston.transport[] {
@@ -56,7 +68,8 @@ const logger = winston.createLogger({
   level: resolveLogLevel(),
   format: winston.format.combine(
     winston.format.timestamp({
-      format: () => moment.utc().format('YYYY-MM-DD HH:mm:ss.SSS [UTC]'),
+      // Zone abbreviation (CST/CDT for Chicago) comes from the zone itself, so DST is shown correctly.
+      format: () => moment.tz(LOG_TIMEZONE).format('YYYY-MM-DD HH:mm:ss.SSS z'),
     }),
     printLogLine
   ),
