@@ -224,8 +224,8 @@ if [ -f "$BACKUP_PATH" ] && [ -f "$NEW_PATH" ]; then
   echo "New hash: $NEW_HASH"
 
   if [ "$BACKUP_HASH" != "$NEW_HASH" ]; then
-    echo "package-lock.json changed — running npm install..."
-    sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm install"
+    echo "package-lock.json changed — running npm ci..."
+    sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm ci"
   else
     echo "package-lock.json unchanged — restoring node_modules from backup..."
     if [ -d "$NODE_MODULES_BACKUP" ]; then
@@ -233,13 +233,13 @@ if [ -f "$BACKUP_PATH" ] && [ -f "$NEW_PATH" ]; then
       chown -R "$USERNAME:$USERNAME" "$NODE_MODULES_NEW" || true
       echo "node_modules restored from backup."
     else
-      echo "Backup node_modules not found, running npm install instead..."
-      sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm install"
+      echo "Backup node_modules not found, running npm ci instead..."
+      sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm ci"
     fi
   fi
 else
-  echo "One or both package-lock.json files missing, running npm install..."
-  sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm install"
+  echo "One or both package-lock.json files missing, running npm ci..."
+  sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm ci"
 fi
 echo ""
 
