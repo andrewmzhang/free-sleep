@@ -83,14 +83,25 @@ curl -L -o "$ZIP_FILE" "$REPO_URL"
 
 echo ""
 echo "Unzipping the repository..."
-unzip -o -q "$ZIP_FILE"
+# Extract into a fresh temp directory so the archive's top-level directory name can be
+# found without parsing the zip listing (device unzip is BusyBox, which lacks -Z).
+STAGING_DIR="$(mktemp -d)"
+unzip -o -q "$ZIP_FILE" -d "$STAGING_DIR"
+STAGED_ENTRIES="$(ls -A "$STAGING_DIR")"
+if [ -z "$STAGED_ENTRIES" ] || [ "$(printf '%s\n' "$STAGED_ENTRIES" | wc -l)" -ne 1 ]; then
+  echo "Error: expected exactly one top-level directory in $ZIP_FILE." >&2
+  rm -rf "$STAGING_DIR"
+  exit 1
+fi
+STAGED_REPO_DIR="$STAGING_DIR/$STAGED_ENTRIES"
 echo "Removing the zip file..."
 rm -f "$ZIP_FILE"
 
 # Clean up existing directory and move new code into place
 echo "Setting up the installation directory..."
 rm -rf "$REPO_DIR"
-mv free-sleep-deploy "$REPO_DIR"
+mv "$STAGED_REPO_DIR" "$REPO_DIR"
+rmdir "$STAGING_DIR"
 chown -R "$USERNAME":"$USERNAME" "$REPO_DIR"
 
 # Synchronize installed biometrics before restarting services. Old updaters also
@@ -232,9 +243,14 @@ echo ""
 SRC="/persistent/free-sleep-data/free-sleep.db"
 DEST="/persistent/free-sleep-data/free-sleep-copy.db"
 
+backup_failed="false"
 if [ -f "$SRC" ]; then
   echo "Verifying and backing up the database prior to migrations..."
-  python3 "$REPO_DIR/scripts/sqlite_maintenance.py" backup "$SRC" "$DEST" --checkpoint
+  # Under set -e a failing python3 would stop the install, so check its status explicitly and keep going
+  if ! python3 "$REPO_DIR/scripts/sqlite_maintenance.py" backup "$SRC" "$DEST" --checkpoint; then
+    backup_failed="true"
+    echo -e "\033[33mWARNING: Database backup failed; continuing without a pre-migration backup. \033[0m"
+  fi
 else
   echo "Source database not found, skipping copying database."
 fi
@@ -393,6 +409,14 @@ cat /persistent/free-sleep-data/dac_sock_path.txt 2>/dev/null || echo "No dac.so
 echo -e "\033[0;32mInstallation complete! The Free Sleep server is running and will start automatically on boot.\033[0m"
 echo -e "\033[0;32mSee logs with: journalctl -u free-sleep --no-pager --output=cat\033[0m"
 
+if [ "$backup_failed" = "true" ]; then
+  echo -e "\033[33mWARNING: The pre-migration database backup failed, so no backup was saved to /persistent/free-sleep-data/free-sleep-copy.db \033[0m"
+fi
+
 if [ "$migration_failed" = "true" ]; then
-  echo -e "\033[33mWARNING: Prisma migrations failed! A backup of your database prior to the migration was saved to /persistent/free-sleep-data/free-sleep-copy.db \033[0m"
+  if [ "$backup_failed" = "true" ]; then
+    echo -e "\033[33mWARNING: Prisma migrations failed! No pre-migration backup is available. \033[0m"
+  else
+    echo -e "\033[33mWARNING: Prisma migrations failed! A backup of your database prior to the migration was saved to /persistent/free-sleep-data/free-sleep-copy.db \033[0m"
+  fi
 fi
