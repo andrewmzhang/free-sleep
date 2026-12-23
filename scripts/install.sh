@@ -10,6 +10,57 @@ REPO_DIR="/home/dac/free-sleep"
 SERVER_DIR="$REPO_DIR/server"
 USERNAME="dac"
 
+# --------------------------------------------------------------------------------
+# Argument parsing (runs before anything is stopped or changed)
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [-h] [--repo-url URL]
+
+Install or reinstall free-sleep.
+
+Options:
+  -h, --help        Show this help message and exit
+  --repo-url URL    Download the free-sleep archive from URL
+                    (default: $REPO_URL)
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --repo-url)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "Error: --repo-url requires a URL." >&2
+        usage >&2
+        exit 1
+      fi
+      REPO_URL="$2"
+      shift 2
+      ;;
+    --repo-url=*)
+      REPO_URL="${1#--repo-url=}"
+      if [ -z "$REPO_URL" ]; then
+        echo "Error: --repo-url requires a URL." >&2
+        usage >&2
+        exit 1
+      fi
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      echo "Error: unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
 # Stop both services before replacing code or touching the database. Restore them on failure too.
 services_to_restore=""
 restore_services() {
