@@ -19,6 +19,28 @@ function resolveLogLevel(): LogLevel {
   return DEFAULT_LOG_LEVEL;
 }
 
+
+// Each route call site stops logging a level after its limit, so a repeating failure cannot flood the log.
+// Override a level with ROUTE_LOG_LIMIT_<LEVEL>, e.g. ROUTE_LOG_LIMIT_ERROR=10. Use -1 for unlimited.
+// Other values must be positive whole numbers.
+const DEFAULT_ROUTE_LOG_LIMIT = 5;
+
+// Reads ROUTE_LOG_LIMIT_<LEVEL>. Falls back to the default when it is unset or invalid.
+function resolveRouteLogLimit(level: LogLevel): number {
+  const envName = `ROUTE_LOG_LIMIT_${level.toUpperCase()}`;
+  const raw = (process.env[envName] || '').trim();
+  if (!raw) return DEFAULT_ROUTE_LOG_LIMIT;
+  const value = Number(raw);
+  if (value === -1) return Infinity;
+  if (Number.isInteger(value) && value > 0) return value;
+  console.warn(`Invalid ${envName} '${raw}', using '${DEFAULT_ROUTE_LOG_LIMIT}'. Expected a positive whole number or -1 for unlimited.`);
+  return DEFAULT_ROUTE_LOG_LIMIT;
+}
+
+const ROUTE_LOG_LIMITS: Record<LogLevel, number> = Object.fromEntries(
+  LOG_LEVELS.map(level => [level, resolveRouteLogLimit(level)])
+) as Record<LogLevel, number>;
+
 // Adds a file transport under <DATA_FOLDER>/logs when that folder is writable. Otherwise logs go to the console only.
 function createFileTransports(): winston.transport[] {
   const dataFolder = process.env.DATA_FOLDER || '/persistent/free-sleep-data/';
@@ -98,6 +120,14 @@ function describe(value: unknown): string {
 // Keeps winston's own method for each level so the wrapper below can delegate to it.
 const original = {} as Record<LogLevel, winston.LeveledLogMethod>;
 
+// Per-call-site counts of route log entries, keyed by level, file and line.
+const routeLogCounts = new Map<string, number>();
+
+// True when the caller lives under a 'routes' folder, e.g. src/routes/settings/settings.ts.
+function isRouteCaller(file: string): boolean {
+  return path.normalize(file).split(path.sep).includes('routes');
+}
+
 LOG_LEVELS.forEach(level => {
   original[level] = logger[level].bind(logger);
 
@@ -122,6 +152,26 @@ LOG_LEVELS.forEach(level => {
 
     // Support %s, %d, etc.
     const finalMessage = extra ? utilFormat(text, ...args) : text;
+
+    // Route entries are capped per call site and level. On the last allowed entry, a warning says further ones are suppressed.
+    if (isRouteCaller(caller.file)) {
+      const limit = ROUTE_LOG_LIMITS[level];
+      const key = `${level}:${caller.file}:${caller.line}`;
+      const count = (routeLogCounts.get(key) ?? 0) + 1;
+      routeLogCounts.set(key, count);
+
+      if (count > limit) return;
+
+      original[level](finalMessage, caller);
+      if (count === limit) {
+        original.warn(
+          `${caller.file}:${caller.line} has logged ${limit} ${level} entries. Further ${level} entries from this line will not be logged.`,
+          caller
+        );
+      }
+      return;
+    }
+
     original[level](finalMessage, caller);
   }) as winston.LeveledLogMethod;
 });

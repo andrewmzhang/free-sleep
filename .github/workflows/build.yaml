@@ -202,9 +202,9 @@ jobs:
             const updated = new Intl.DateTimeFormat('en-US', {
               timeZone: 'America/Chicago',
               year: 'numeric', month: 'short', day: 'numeric',
-              hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+              hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
             }).format(now);
-            const updatedHtml = `<relative-time datetime="${isoNow}" format="relative">${updated}</relative-time>`;
+            const updatedHtml = `<relative-time datetime="${isoNow}" format="auto">${updated}</relative-time>`;
             const body = `${marker}\nDeploy branch for this PR: [\`${branch}\`](${branchUrl})\n${commitLine}Last updated: ${updatedHtml}\n\n${installSection}\nDiff and apply instructions are in that branch's README.md.${diffSection}`;
             const issue_number = context.issue.number;
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });

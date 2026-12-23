@@ -250,7 +250,7 @@ export class TriMixBaseControl {
         setTimeout(() => this.initialize(), INIT_RETRY_DELAY_MS);
         return;
       } else {
-        logger.info(
+        logger.warn(
           `Base configuration could not be loaded from ${BASE_CONFIG_PATH} after maximum attempts ` +
             `(last error: ${this.lastConfigLoadError}). Base control will be disabled.`,
         );
