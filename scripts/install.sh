@@ -97,9 +97,15 @@ STAGED_REPO_DIR="$STAGING_DIR/$STAGED_ENTRIES"
 echo "Removing the zip file..."
 rm -f "$ZIP_FILE"
 
-# Clean up existing directory and move new code into place
+# Move any existing install aside instead of deleting it, so its node_modules and
+# package-lock.json can be reused below. It is removed only after the install succeeds.
 echo "Setting up the installation directory..."
-rm -rf "$REPO_DIR"
+PREVIOUS_BACKUP_DIR=""
+if [ -e "$REPO_DIR" ]; then
+  PREVIOUS_BACKUP_DIR="$(dirname "$REPO_DIR")/free-sleep-backup-$(date +%Y%m%d-%H%M%S)"
+  echo "Backing up existing installation to $PREVIOUS_BACKUP_DIR..."
+  mv "$REPO_DIR" "$PREVIOUS_BACKUP_DIR"
+fi
 mv "$STAGED_REPO_DIR" "$REPO_DIR"
 rmdir "$STAGING_DIR"
 chown -R "$USERNAME":"$USERNAME" "$REPO_DIR"
@@ -203,10 +209,11 @@ chmod g+s /persistent/free-sleep-data/
 # --------------------------------------------------------------------------------
 # Install server dependencies
 
-BACKUP_PATH="/home/dac/free-sleep-backup/server/package-lock.json"
-NEW_PATH="/home/dac/free-sleep/server/package-lock.json"
-NODE_MODULES_BACKUP="/home/dac/free-sleep-backup/server/node_modules"
-NODE_MODULES_NEW="/home/dac/free-sleep/server/node_modules"
+# Empty when there was no previous installation; the -f/-d checks below then fail safely.
+BACKUP_PATH="${PREVIOUS_BACKUP_DIR:+$PREVIOUS_BACKUP_DIR/server/package-lock.json}"
+NEW_PATH="$SERVER_DIR/package-lock.json"
+NODE_MODULES_BACKUP="${PREVIOUS_BACKUP_DIR:+$PREVIOUS_BACKUP_DIR/server/node_modules}"
+NODE_MODULES_NEW="$SERVER_DIR/node_modules"
 
 echo "Reviewing npm dependencies for changes..."
 if [ -f "$BACKUP_PATH" ] && [ -f "$NEW_PATH" ]; then
@@ -237,33 +244,36 @@ fi
 echo ""
 
 # --------------------------------------------------------------------------------
-# Run Prisma migrations
+# Run Prisma migrations (disabled)
 
+# SRC="/persistent/free-sleep-data/free-sleep.db"
+# DEST="/persistent/free-sleep-data/free-sleep-copy.db"
+#
+# backup_failed="false"
+# if [ -f "$SRC" ]; then
+#   echo "Verifying and backing up the database prior to migrations..."
+#   # Under set -e a failing python3 would stop the install, so check its status explicitly and keep going
+#   if ! python3 "$REPO_DIR/scripts/sqlite_maintenance.py" backup "$SRC" "$DEST" --checkpoint; then
+#     backup_failed="true"
+#     echo -e "\033[33mWARNING: Database backup failed; continuing without a pre-migration backup. \033[0m"
+#   fi
+# else
+#   echo "Source database not found, skipping copying database."
+# fi
+#
+# migration_failed="false"
+#
+# echo "Running Prisma migrations..."
+# if sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm run migrate deploy"; then
+#   echo "Prisma migrations completed successfully."
+# else
+#   migration_failed="true"
+#   echo -e "\033[33mWARNING: Prisma migrations failed! \033[0m"
+# fi
 
-SRC="/persistent/free-sleep-data/free-sleep.db"
-DEST="/persistent/free-sleep-data/free-sleep-copy.db"
-
+# Status flags are still read by the summary at the end of the script.
 backup_failed="false"
-if [ -f "$SRC" ]; then
-  echo "Verifying and backing up the database prior to migrations..."
-  # Under set -e a failing python3 would stop the install, so check its status explicitly and keep going
-  if ! python3 "$REPO_DIR/scripts/sqlite_maintenance.py" backup "$SRC" "$DEST" --checkpoint; then
-    backup_failed="true"
-    echo -e "\033[33mWARNING: Database backup failed; continuing without a pre-migration backup. \033[0m"
-  fi
-else
-  echo "Source database not found, skipping copying database."
-fi
-
 migration_failed="false"
-
-echo "Running Prisma migrations..."
-if sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm run migrate deploy"; then
-  echo "Prisma migrations completed successfully."
-else
-  migration_failed="true"
-  echo -e "\033[33mWARNING: Prisma migrations failed! \033[0m"
-fi
 
 
 echo ""
@@ -400,6 +410,12 @@ fi
 echo ""
 
 sh /home/dac/free-sleep/scripts/add_shortcuts.sh
+
+# The new installation is complete, so the previous one is no longer needed.
+if [ -n "$PREVIOUS_BACKUP_DIR" ] && [ -d "$PREVIOUS_BACKUP_DIR" ]; then
+  echo "Removing previous installation backup at $PREVIOUS_BACKUP_DIR..."
+  rm -rf "$PREVIOUS_BACKUP_DIR"
+fi
 
 # --------------------------------------------------------------------------------
 # Finish
