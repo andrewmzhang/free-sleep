@@ -84,6 +84,17 @@ function getCaller() {
   };
 }
 
+// Renders a non-string log message as readable text.
+function describe(value: unknown): string {
+  if (value instanceof Error) return value.stack || value.message;
+  if (typeof value === 'object' && value !== null) {
+    // JSON.stringify drops Error's non-enumerable message and stack, so copy them out explicitly.
+    return JSON.stringify(value, (_key, v) =>
+      v instanceof Error ? { name: v.name, message: v.message, stack: v.stack } : v);
+  }
+  return String(value);
+}
+
 // Keeps winston's own method for each level so the wrapper below can delegate to it.
 const original = {} as Record<LogLevel, winston.LeveledLogMethod>;
 
@@ -91,7 +102,7 @@ LOG_LEVELS.forEach(level => {
   original[level] = logger[level].bind(logger);
 
   // Adds the caller's file and line, and formats %s/%d placeholders before delegating to winston.
-  logger[level] = ((message: string, ...args: unknown[]) => {
+  logger[level] = ((message: unknown, ...args: unknown[]) => {
     const caller = getCaller();
 
     const extra = args.map(arg => {
@@ -106,8 +117,11 @@ LOG_LEVELS.forEach(level => {
       return String(arg);
     }).join(' ');
 
+    // Non-string messages (Errors, plain objects) would otherwise print as "[object Object]".
+    const text = typeof message === 'string' ? message : describe(message);
+
     // Support %s, %d, etc.
-    const finalMessage = extra ? utilFormat(message, ...args) : message;
+    const finalMessage = extra ? utilFormat(text, ...args) : text;
     original[level](finalMessage, caller);
   }) as winston.LeveledLogMethod;
 });

@@ -40,8 +40,6 @@ rm -f "$ZIP_FILE"
 echo "Setting up the installation directory..."
 rm -rf "$REPO_DIR"
 mv free-sleep-deploy "$REPO_DIR"
-
-
 chown -R "$USERNAME":"$USERNAME" "$REPO_DIR"
 
 # Synchronize installed biometrics before restarting services. Old updaters also
@@ -95,7 +93,19 @@ else
       echo "No dac.sock path found in $SRC_FILE, skipping write."
     fi
   else
-    echo "File $SRC_FILE not found or not readable, skipping."
+    echo "File $SRC_FILE not found or not readable, checking for a dac.sock socket instead..."
+    socket_found=""
+    for candidate in /deviceinfo/dac.sock /persistent/deviceinfo/dac.sock; do
+      if [ -S "$candidate" ]; then
+        echo "$candidate" > "$DEST_FILE"
+        echo "DAC socket path $candidate saved to $DEST_FILE"
+        socket_found="true"
+        break
+      fi
+    done
+    if [ -z "$socket_found" ]; then
+      echo "No dac.sock socket found at /deviceinfo/dac.sock or /persistent/deviceinfo/dac.sock, skipping write."
+    fi
   fi
 fi
 

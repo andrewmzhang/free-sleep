@@ -9,7 +9,7 @@ type AngleControlProps = {
   onChange: (value: number) => void;
 };
 
-// One +/- stepper for a single angle (head or feet), clamped to 0..max.
+// One +/- stepper for a single angle (head or feet), clamped to 0…max.
 export default function AngleControl({ label, value, max, onChange }: AngleControlProps) {
   const lowerLabel = label.toLowerCase();
 
@@ -34,5 +34,6 @@ export default function AngleControl({ label, value, max, onChange }: AngleContr
         </IconButton>
       </Box>
     </Box>
+
   );
 }

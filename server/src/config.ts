@@ -1,6 +1,9 @@
 import { existsSync, mkdirSync, readFileSync } from 'fs';
 import logger from './logger.js';
 
+// Adjustable base configuration file. Overridable via BASE_CONFIG_PATH; falls back to the default when unset or empty.
+export const BASE_CONFIG_PATH =
+    process.env.BASE_CONFIG_PATH?.trim() || '/persistent/AdjustableBaseConfiguration.json';
 
 function checkIfDacSockPathConfigured(): string | undefined {
   try {
@@ -18,6 +21,27 @@ function checkIfDacSockPathConfigured(): string | undefined {
   } catch (error) {
     logger.error(error);
   }
+}
+
+
+export enum DeviceSpecialization {
+  Pod = 'pod',
+  Pillow = 'pillow',
+  Unknown = 'unknown',
+}
+
+const SPECIALIZATION_PATH = '/persistent/deviceinfo/specialization';
+
+function readSpecialization(): DeviceSpecialization {
+  try {
+    const value = readFileSync(SPECIALIZATION_PATH, 'utf8').trim().toLowerCase();
+    if (value === DeviceSpecialization.Pod) return DeviceSpecialization.Pod;
+    if (value === DeviceSpecialization.Pillow) return DeviceSpecialization.Pillow;
+    logger.warn(`Unrecognized device specialization '${value}'`);
+  } catch (error) {
+    logger.debug(`Could not read device specialization: ${error}`);
+  }
+  return DeviceSpecialization.Unknown;
 }
 
 
@@ -45,13 +69,18 @@ class Config {
   public dbFolder: string;
   public lowDbFolder: string;
   public remoteDevMode: boolean;
+  public initBase: boolean;
+  public specialization: DeviceSpecialization;
   public dacSockPath: string;
+
 
   private constructor() {
     if (!process.env.DATA_FOLDER || !process.env.ENV) {
       throw new Error('Missing DATA_FOLDER || ENV in env');
     }
     this.remoteDevMode = process.env.ENV === 'local';
+    this.initBase = existsSync(BASE_CONFIG_PATH);
+    this.specialization = readSpecialization();
     this.dacSockPath = this.detectSockPath();
     this.dbFolder = process.env.DATA_FOLDER;
     this.lowDbFolder = `${this.dbFolder}lowdb/`;
@@ -60,7 +89,6 @@ class Config {
     mkdirSync(this.dbFolder, { recursive: true });
     mkdirSync(this.lowDbFolder, { recursive: true });
   }
-
 
   private detectSockPath(): string {
     const dacSockPath = checkIfDacSockPathConfigured();
