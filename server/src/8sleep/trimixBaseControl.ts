@@ -681,11 +681,9 @@ export function initTrimixBase(bleProcess?: BleProcess): TriMixBaseControl {
 }
 
 /**
- * Return the running base controller. Throws if initTrimixBase() has not been called.
+ * Return the running base controller, or null if initTrimixBase() has not been called
+ * (for example, when no base is configured).
  */
-export function getTrimixBase(): TriMixBaseControl {
-  if (!trimixBaseInstance) {
-    throw new Error('Base control has not been initialized');
-  }
+export function getTrimixBase(): TriMixBaseControl | null {
   return trimixBaseInstance;
 }
