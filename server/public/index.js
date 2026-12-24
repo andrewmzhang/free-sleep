@@ -49279,6 +49279,22 @@ axios.default = axios;
 var import_moment_timezone = /* @__PURE__ */ __toESM(require_moment_timezone(), 1);
 var baseURL = `${window.location.origin}`;
 var axiosInstance = axios.create({ baseURL: `${baseURL}/api/` });
+axiosInstance.interceptors.request.use((config) => {
+    config.startedAt = performance.now();
+    return config;
+});
+axiosInstance.interceptors.response.use((response) => {
+    const config = response.config;
+    const elapsed = config.startedAt !== void 0 ? Math.round(performance.now() - config.startedAt) : void 0;
+    console.log(`[api] ${config.method?.toUpperCase()} ${config.url} succeeded (HTTP ${response.status})` + (elapsed !== void 0 ? ` in ${elapsed}ms` : ""));
+    return response;
+}, (error) => {
+    const config = error?.config;
+    const elapsed = config?.startedAt !== void 0 ? Math.round(performance.now() - config.startedAt) : void 0;
+    const reason = error?.response ? `HTTP ${error.response.status}` : error?.message ?? "unknown error";
+    console.error(`[api] ${config?.method?.toUpperCase()} ${config?.url} failed (${reason})` + (elapsed !== void 0 ? ` after ${elapsed}ms` : ""));
+    return Promise.reject(error);
+});
 //#endregion
 //#region src/api/settings.ts
 var useSettings = () => useQuery({

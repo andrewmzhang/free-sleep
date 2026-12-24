@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'fs';
 import logger from './logger.js';
+// Adjustable base configuration file. Overridable via BASE_CONFIG_PATH; falls back to the default when unset or empty.
+export const BASE_CONFIG_PATH = process.env.BASE_CONFIG_PATH?.trim() || '/persistent/AdjustableBaseConfiguration.json';
 function checkIfDacSockPathConfigured() {
     try {
         // Check if the file exists
@@ -15,6 +17,27 @@ function checkIfDacSockPathConfigured() {
     catch (error) {
         logger.error(error);
     }
+}
+export var DeviceSpecialization;
+(function (DeviceSpecialization) {
+    DeviceSpecialization["Pod"] = "pod";
+    DeviceSpecialization["Pillow"] = "pillow";
+    DeviceSpecialization["Unknown"] = "unknown";
+})(DeviceSpecialization || (DeviceSpecialization = {}));
+const SPECIALIZATION_PATH = '/persistent/deviceinfo/specialization';
+function readSpecialization() {
+    try {
+        const value = readFileSync(SPECIALIZATION_PATH, 'utf8').trim().toLowerCase();
+        if (value === DeviceSpecialization.Pod)
+            return DeviceSpecialization.Pod;
+        if (value === DeviceSpecialization.Pillow)
+            return DeviceSpecialization.Pillow;
+        logger.warn(`Unrecognized device specialization '${value}'`);
+    }
+    catch (error) {
+        logger.debug(`Could not read device specialization: ${error}`);
+    }
+    return DeviceSpecialization.Unknown;
 }
 const FIRMWARE_MAP = {
     remoteDevMode: {
@@ -32,12 +55,16 @@ class Config {
     dbFolder;
     lowDbFolder;
     remoteDevMode;
+    initBase;
+    specialization;
     dacSockPath;
     constructor() {
         if (!process.env.DATA_FOLDER || !process.env.ENV) {
             throw new Error('Missing DATA_FOLDER || ENV in env');
         }
         this.remoteDevMode = process.env.ENV === 'local';
+        this.initBase = existsSync(BASE_CONFIG_PATH);
+        this.specialization = readSpecialization();
         this.dacSockPath = this.detectSockPath();
         this.dbFolder = process.env.DATA_FOLDER;
         this.lowDbFolder = `${this.dbFolder}lowdb/`;

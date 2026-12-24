@@ -8,18 +8,23 @@ const router = express.Router();
 // GET /api/base-control - last known position read from memory, plus whether a base is configured
 router.get('/base-control', async (_req, res) => {
     try {
-        const isConfigured = await getTrimixBase().isConfigured();
+        // A base that was never initialized (no base config) is not configured.
+        const base = getTrimixBase();
+        const isConfigured = base ? await base.isConfigured() : false;
+        if (!isConfigured) {
+            return res.status(503).json({ error: 'Base control is not configured' });
+        }
         const baseStatus = memoryDB.data?.baseStatus ?? {
             head: 0,
             feet: 0,
             isMoving: false,
             lastUpdate: new Date().toISOString(),
         };
-        res.json({ ...baseStatus, isConfigured });
+        return res.status(200).json({ ...baseStatus, isConfigured });
     }
     catch (error) {
         logger.error('Error getting base status:', error);
-        res.status(500).json({ error: 'Failed to get base status' });
+        return res.status(500).json({ error: 'Failed to get base status' });
     }
 });
 // POST /api/base-control - move to an explicit head/feet angle
@@ -32,8 +37,13 @@ router.post('/base-control', async (req, res) => {
     }
     try {
         logger.info('Received base position: %s', parsedPosition.data);
+        const base = getTrimixBase();
+        if (!base) {
+            res.status(503).json({ error: 'Base control is not configured' });
+            return;
+        }
         // Position and movement status are updated by BLE notifications, not here.
-        await getTrimixBase().setPosition(parsedPosition.data);
+        await base.setPosition(parsedPosition.data);
         res.json({ success: true, position: parsedPosition.data });
     }
     catch (error) {
@@ -52,7 +62,12 @@ router.post('/base-control/preset', async (req, res) => {
     const position = BASE_PRESETS[preset];
     try {
         logger.info(`Setting base to ${preset} preset:`, position);
-        await getTrimixBase().setPosition(position);
+        const base = getTrimixBase();
+        if (!base) {
+            res.status(503).json({ error: 'Base control is not configured' });
+            return;
+        }
+        await base.setPosition(position);
         res.json({ success: true, preset, position });
     }
     catch (error) {
@@ -64,7 +79,12 @@ router.post('/base-control/preset', async (req, res) => {
 router.post('/base-control/stop', async (_req, res) => {
     try {
         logger.info('Emergency stop requested');
-        await getTrimixBase().stop();
+        const base = getTrimixBase();
+        if (!base) {
+            res.status(503).json({ error: 'Base control is not configured' });
+            return;
+        }
+        await base.stop();
         res.json({ success: true, message: 'Stop command sent' });
     }
     catch (error) {

@@ -52,7 +52,6 @@ export default function registerRoutes(app) {
         const body = { error: { message: err?.message || 'Internal Server Error' } };
         if (!isProd)
             body.error.stack = err?.stack;
-        logger.error(body);
         logger.error(JSON.stringify(body));
         res.status(status).json(body);
     });
