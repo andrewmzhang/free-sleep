@@ -1,5 +1,5 @@
 import logger from '../logger.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import fs from 'fs';
 
 const { promises: fsPromises } = fs;
@@ -19,10 +19,11 @@ export const executePythonScript = async ({ script, args = [] }: ExecutePythonSc
     return;
   }
 
-  const command = `${pythonExecutable} -B ${script} ${args.join(' ')}`;
-  logger.info(`Executing: ${command}`);
+  // Pass arguments as an argv array so no shell parses them.
+  const argv = ['-B', script, ...args];
+  logger.info(`Executing: ${pythonExecutable} ${argv.join(' ')}`);
 
-  exec(command, { env: { ...process.env } }, (error, stdout, stderr) => {
+  execFile(pythonExecutable, argv, { env: { ...process.env } }, (error, stdout, stderr) => {
     if (error) {
       logger.error(`Execution error: ${error.message}`);
       return;

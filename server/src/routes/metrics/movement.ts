@@ -15,19 +15,12 @@ interface MovementQuery {
 
 router.get('/movement', async (req: Request<object, object, object, MovementQuery>, res: Response) => {
   const { startTime, endTime, side } = req.query;
-  const query: Prisma.movementWhereInput = {
-    timestamp: {},
-  };
+  const timestamp: Prisma.IntFilter<'movement'> = {};
+  const query: Prisma.movementWhereInput = { timestamp };
 
   if (side) query.side = side;
-  if (startTime) {
-    // @ts-expect-error
-    query.timestamp.gte = moment(startTime).unix();
-  }
-  if (endTime) {
-    // @ts-expect-error
-    query.timestamp.lte = moment(endTime).unix();
-  }
+  if (startTime) timestamp.gte = moment(startTime).unix();
+  if (endTime) timestamp.lte = moment(endTime).unix();
 
   const movementRecords = await prisma.movement.findMany({
     where: query,

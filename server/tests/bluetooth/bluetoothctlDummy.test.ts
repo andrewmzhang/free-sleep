@@ -1,16 +1,14 @@
 // Run with: npm test
 import { strict as assert } from 'node:assert';
-import {mkdtempSync, writeFileSync} from 'fs';
-import {tmpdir} from 'os';
-import {join} from 'path';
+import { chmodSync, mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { assertBluetoothCtlAvailable, } from '../../src/8sleep/bluetoothctlProcess.js';
 import {
-    assertBluetoothCtlAvailable,
-    spawnBluetoothCtl,
-} from '../../src/8sleep/bluetoothctlProcess.js';
-import {
-    DUMMY_ENV_VAR,
-    clearDummyBluetoothctlCommands,
-    getDummyBluetoothctlCommands, createDummyBleProcess,
+  clearDummyBluetoothctlCommands,
+  createDummyBleProcess,
+  DUMMY_ENV_VAR,
+  getDummyBluetoothctlCommands,
 } from '../helpers/bluetoothctlDummy.js';
 
 let savedDummyValue: string | undefined;
@@ -42,11 +40,21 @@ describe('bluetoothctl dummy process', () => {
 
     it('does not throw when bluetoothctl exists on PATH', () => {
         const binDir = mkdtempSync(join(tmpdir(), 'bluetoothctl-bin-'));
-        writeFileSync(join(binDir, 'bluetoothctl'), '');
-        process.env.PATH = binDir;
+      writeFileSync(join(binDir, 'bluetoothctl'), '#!/bin/sh\n');
+      chmodSync(join(binDir, 'bluetoothctl'), 0o755);
+      process.env.PATH = binDir;
 
-        assert.doesNotThrow(() => assertBluetoothCtlAvailable());
+      assert.doesNotThrow(() => assertBluetoothCtlAvailable());
     });
+
+  it('ignores a non-executable bluetoothctl on PATH', () => {
+    const binDir = mkdtempSync(join(tmpdir(), 'bluetoothctl-bin-'));
+    writeFileSync(join(binDir, 'bluetoothctl'), '');
+    chmodSync(join(binDir, 'bluetoothctl'), 0o644);
+    process.env.PATH = binDir;
+
+    assert.throws(() => assertBluetoothCtlAvailable(), /bluetoothctl not found on PATH/);
+  });
 
     it('captures all stdin commands without trailing newlines', () => {
         const bleProcess = createDummyBleProcess();

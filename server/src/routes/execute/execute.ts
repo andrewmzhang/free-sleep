@@ -6,12 +6,21 @@ import { FRANKEN_COMMANDS } from '../../8sleep/frankenServer.js';
 
 const router = express.Router();
 
+// Accepted argument forms: a signed decimal integer, a hex string (CBOR payloads), or 'empty'.
+const ARG_PATTERN = /^(-?\d+|[0-9a-fA-F]+|empty)$/;
+const MAX_ARG_LENGTH = 4096;
+
 router.post('/execute', async (req: Request, res: Response) => {
-  const { command, arg } = req.body as { command?: unknown; arg?: string };
+  const { command, arg } = req.body as { command?: unknown; arg?: unknown };
 
   // Basic validation
   if (typeof command !== 'string' || !Object.keys(FRANKEN_COMMANDS).includes(command)) {
     res.status(400).send('Invalid command');
+    return;
+  }
+
+  if (arg !== undefined && (typeof arg !== 'string' || arg.length > MAX_ARG_LENGTH || !ARG_PATTERN.test(arg))) {
+    res.status(400).send('Invalid arg');
     return;
   }
 

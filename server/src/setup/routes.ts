@@ -16,6 +16,7 @@ import presence from '../routes/metrics/presence.js';
 import logs from '../routes/logs/logs.js';
 import serverStatus from '../routes/serverStatus/serverStatus.js';
 import logger from '../logger.js';
+import config from '../config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,10 +52,10 @@ export default function registerRoutes(app: Express) {
   // --- Central error handler (must be AFTER routes and special-case handlers)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const isProd = process.env.NODE_ENV === 'production';
     const status = Number(err?.status) || 500;
     const body: any = { error: { message: err?.message || 'Internal Server Error' } };
-    if (!isProd) body.error.stack = err?.stack;
+    // Stack traces are returned only when explicitly in development. Unset NODE_ENV must not expose them.
+    if (process.env.NODE_ENV === 'development' || config.remoteDevMode) body.error.stack = err?.stack;
     logger.error(JSON.stringify(body));
     res.status(status).json(body);
   });

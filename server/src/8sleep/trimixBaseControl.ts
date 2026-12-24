@@ -1,7 +1,7 @@
 import { readFile } from 'fs/promises';
 import memoryDB from '../db/memoryDB.js';
 import logger from '../logger.js';
-import { BASE_CONFIG_PATH } from '../config.js';
+import config from '../config.js';
 import { assertBluetoothCtlAvailable, BleProcess, spawnBluetoothCtl } from './bluetoothctlProcess.js';
 
 const INIT_RETRY_DELAY_MS = 30_000; // Delay between base initialization retries.
@@ -244,14 +244,14 @@ export class TriMixBaseControl {
 
       if (this.initializationAttempts <= this.maxInitializationAttempts) {
         logger.warn(
-          `Failed to load base configuration from ${BASE_CONFIG_PATH}: ${this.lastConfigLoadError}. ` +
+          `Failed to load base configuration from ${config.baseConfigPath}: ${this.lastConfigLoadError}. ` +
             `Attempt ${this.initializationAttempts}/${this.maxInitializationAttempts}. Retrying in ${INIT_RETRY_DELAY_MS / 1000}s...`,
         );
         setTimeout(() => this.initialize(), INIT_RETRY_DELAY_MS);
         return;
       } else {
         logger.warn(
-          `Base configuration could not be loaded from ${BASE_CONFIG_PATH} after maximum attempts ` +
+          `Base configuration could not be loaded from ${config.baseConfigPath} after maximum attempts ` +
             `(last error: ${this.lastConfigLoadError}). Base control will be disabled.`,
         );
         this._isConfigured = false;
@@ -270,13 +270,13 @@ export class TriMixBaseControl {
    */
   private async loadConfiguration(): Promise<boolean> {
     try {
-      const configData = await readFile(BASE_CONFIG_PATH, 'utf-8');
-      const config = JSON.parse(configData) as BaseConfiguration;
-      if (typeof config.Address !== 'string' || config.Address === '') {
+      const configData = await readFile(config.baseConfigPath, 'utf-8');
+      const baseConfig = JSON.parse(configData) as BaseConfiguration;
+      if (typeof baseConfig.Address !== 'string' || baseConfig.Address === '') {
         throw new Error('"Address" is missing or not a non-empty string');
       }
-      this.baseConfig = config;
-      this.baseAddress = config.Address;
+      this.baseConfig = baseConfig;
+      this.baseAddress = baseConfig.Address;
       const macForPath = this.baseAddress.replace(/:/g, '_');
       this.notifyCharacteristicPath = `/org/bluez/hci0/dev_${macForPath}/service0008/char0009`;
       this.writeCharacteristicPath = `/org/bluez/hci0/dev_${macForPath}/service0008/char000f`;

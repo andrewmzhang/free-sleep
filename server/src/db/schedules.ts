@@ -3,6 +3,7 @@ import _ from 'lodash';
 import { Low } from 'lowdb';
 import { JSONFile } from 'lowdb/node';
 import { DailySchedule, Schedules, SideSchedule } from './schedulesSchema.js';
+import path from 'path';
 import config from '../config.js';
 
 
@@ -39,7 +40,7 @@ const defaultData: Schedules = {
   right: _.cloneDeep(defaultSideSchedule),
 };
 
-const file = new JSONFile<Schedules>(`${config.lowDbFolder}schedulesDB.json`);
+const file = new JSONFile<Schedules>(path.join(config.lowDbFolder, 'schedulesDB.json'));
 // Starts with defaults so reads before initSchedulesDB() still see a valid shape.
 const schedulesDB = new Low<Schedules>(file, defaultData);
 

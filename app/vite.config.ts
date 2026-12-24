@@ -1,7 +1,27 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const isDemoMode = process.env.VITE_ENV === 'demo';
+
+// HEAD commit of the repository at build time. Falls back to 'unknown' when git is unavailable
+// (for example, when building from a source tarball).
+const readGitCommit = (): { hash: string; date: string } => {
+  try {
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+    const [hash, date] = execFileSync('git', ['log', '-1', '--format=%H%n%cI'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim().split('\n');
+    return { hash, date };
+  } catch {
+    return { hash: 'unknown', date: 'unknown' };
+  }
+};
+
+const gitCommit = readGitCommit();
 
 // Generated output must use spaces only. Third-party code is emitted with tab indentation,
 // so convert tabs in the emitted chunks. The build check in CI fails if any tab survives.
@@ -20,6 +40,10 @@ export default defineConfig({
   plugins: [react(), spacesOnlyOutput],
   resolve: {
     tsconfigPaths: true,
+  },
+  define: {
+    __APP_COMMIT_HASH__: JSON.stringify(gitCommit.hash),
+    __APP_COMMIT_DATE__: JSON.stringify(gitCommit.date),
   },
   server: {
     host: '0.0.0.0', // This makes the server accessible to other devices on the network
