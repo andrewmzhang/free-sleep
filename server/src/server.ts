@@ -57,7 +57,7 @@ async function gracefulShutdown(signal: string) {
   setTimeout(() => {
     if (finishedExiting) return;
     const error = new Error('Could not close connections in time. Forcing shutdown.');
-    logger.error({ error });
+    logger.error('Forced shutdown:', error);
     process.exit(1);
   }, 15_000);
   logger.debug('Stopping node-schedule');
@@ -117,8 +117,9 @@ async function startServer() {
   await initSettingsDB();
   await initSchedulesDB();
   await initServicesDB();
-  // Base control reads memoryDB when it starts, so it must come after initMemoryDB
-  initTrimixBase();
+
+  // Base control reads memoryDB when it starts, so it must come after initMemoryDB.
+  if (config.initBase) initTrimixBase();
   setupMiddleware(app);
   registerRoutes(app);
   startJobScheduler();

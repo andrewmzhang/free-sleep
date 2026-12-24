@@ -10,6 +10,57 @@ REPO_DIR="/home/dac/free-sleep"
 SERVER_DIR="$REPO_DIR/server"
 USERNAME="dac"
 
+# --------------------------------------------------------------------------------
+# Argument parsing (runs before anything is stopped or changed)
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [-h] [--repo-url URL]
+
+Install or reinstall free-sleep.
+
+Options:
+  -h, --help        Show this help message and exit
+  --repo-url URL    Download the free-sleep archive from URL
+                    (default: $REPO_URL)
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --repo-url)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "Error: --repo-url requires a URL." >&2
+        usage >&2
+        exit 1
+      fi
+      REPO_URL="$2"
+      shift 2
+      ;;
+    --repo-url=*)
+      REPO_URL="${1#--repo-url=}"
+      if [ -z "$REPO_URL" ]; then
+        echo "Error: --repo-url requires a URL." >&2
+        usage >&2
+        exit 1
+      fi
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      echo "Error: unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
 # Stop both services before replacing code or touching the database. Restore them on failure too.
 services_to_restore=""
 restore_services() {
@@ -32,16 +83,31 @@ curl -L -o "$ZIP_FILE" "$REPO_URL"
 
 echo ""
 echo "Unzipping the repository..."
-unzip -o -q "$ZIP_FILE"
+# Extract into a fresh temp directory so the archive's top-level directory name can be
+# found without parsing the zip listing (device unzip is BusyBox, which lacks -Z).
+STAGING_DIR="$(mktemp -d)"
+unzip -o -q "$ZIP_FILE" -d "$STAGING_DIR"
+STAGED_ENTRIES="$(ls -A "$STAGING_DIR")"
+if [ -z "$STAGED_ENTRIES" ] || [ "$(printf '%s\n' "$STAGED_ENTRIES" | wc -l)" -ne 1 ]; then
+  echo "Error: expected exactly one top-level directory in $ZIP_FILE." >&2
+  rm -rf "$STAGING_DIR"
+  exit 1
+fi
+STAGED_REPO_DIR="$STAGING_DIR/$STAGED_ENTRIES"
 echo "Removing the zip file..."
 rm -f "$ZIP_FILE"
 
-# Clean up existing directory and move new code into place
+# Move any existing install aside instead of deleting it, so its node_modules and
+# package-lock.json can be reused below. It is removed only after the install succeeds.
 echo "Setting up the installation directory..."
-rm -rf "$REPO_DIR"
-mv free-sleep-deploy "$REPO_DIR"
-
-
+PREVIOUS_BACKUP_DIR=""
+if [ -e "$REPO_DIR" ]; then
+  PREVIOUS_BACKUP_DIR="$(dirname "$REPO_DIR")/free-sleep-backup-$(date +%Y%m%d-%H%M%S)"
+  echo "Backing up existing installation to $PREVIOUS_BACKUP_DIR..."
+  mv "$REPO_DIR" "$PREVIOUS_BACKUP_DIR"
+fi
+mv "$STAGED_REPO_DIR" "$REPO_DIR"
+rmdir "$STAGING_DIR"
 chown -R "$USERNAME":"$USERNAME" "$REPO_DIR"
 
 # Synchronize installed biometrics before restarting services. Old updaters also
@@ -95,7 +161,19 @@ else
       echo "No dac.sock path found in $SRC_FILE, skipping write."
     fi
   else
-    echo "File $SRC_FILE not found or not readable, skipping."
+    echo "File $SRC_FILE not found or not readable, checking for a dac.sock socket instead..."
+    socket_found=""
+    for candidate in /deviceinfo/dac.sock /persistent/deviceinfo/dac.sock; do
+      if [ -S "$candidate" ]; then
+        echo "$candidate" > "$DEST_FILE"
+        echo "DAC socket path $candidate saved to $DEST_FILE"
+        socket_found="true"
+        break
+      fi
+    done
+    if [ -z "$socket_found" ]; then
+      echo "No dac.sock socket found at /deviceinfo/dac.sock or /persistent/deviceinfo/dac.sock, skipping write."
+    fi
   fi
 fi
 
@@ -131,10 +209,11 @@ chmod g+s /persistent/free-sleep-data/
 # --------------------------------------------------------------------------------
 # Install server dependencies
 
-BACKUP_PATH="/home/dac/free-sleep-backup/server/package-lock.json"
-NEW_PATH="/home/dac/free-sleep/server/package-lock.json"
-NODE_MODULES_BACKUP="/home/dac/free-sleep-backup/server/node_modules"
-NODE_MODULES_NEW="/home/dac/free-sleep/server/node_modules"
+# Empty when there was no previous installation; the -f/-d checks below then fail safely.
+BACKUP_PATH="${PREVIOUS_BACKUP_DIR:+$PREVIOUS_BACKUP_DIR/server/package-lock.json}"
+NEW_PATH="$SERVER_DIR/package-lock.json"
+NODE_MODULES_BACKUP="${PREVIOUS_BACKUP_DIR:+$PREVIOUS_BACKUP_DIR/server/node_modules}"
+NODE_MODULES_NEW="$SERVER_DIR/node_modules"
 
 echo "Reviewing npm dependencies for changes..."
 if [ -f "$BACKUP_PATH" ] && [ -f "$NEW_PATH" ]; then
@@ -145,8 +224,8 @@ if [ -f "$BACKUP_PATH" ] && [ -f "$NEW_PATH" ]; then
   echo "New hash: $NEW_HASH"
 
   if [ "$BACKUP_HASH" != "$NEW_HASH" ]; then
-    echo "package-lock.json changed — running npm install..."
-    sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm install"
+    echo "package-lock.json changed — running npm ci..."
+    sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm ci"
   else
     echo "package-lock.json unchanged — restoring node_modules from backup..."
     if [ -d "$NODE_MODULES_BACKUP" ]; then
@@ -154,39 +233,47 @@ if [ -f "$BACKUP_PATH" ] && [ -f "$NEW_PATH" ]; then
       chown -R "$USERNAME:$USERNAME" "$NODE_MODULES_NEW" || true
       echo "node_modules restored from backup."
     else
-      echo "Backup node_modules not found, running npm install instead..."
-      sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm install"
+      echo "Backup node_modules not found, running npm ci instead..."
+      sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm ci"
     fi
   fi
 else
-  echo "One or both package-lock.json files missing, running npm install..."
-  sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm install"
+  echo "One or both package-lock.json files missing, running npm ci..."
+  sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm ci"
 fi
 echo ""
 
 # --------------------------------------------------------------------------------
-# Run Prisma migrations
+# Run Prisma migrations (disabled)
 
+# SRC="/persistent/free-sleep-data/free-sleep.db"
+# DEST="/persistent/free-sleep-data/free-sleep-copy.db"
+#
+# backup_failed="false"
+# if [ -f "$SRC" ]; then
+#   echo "Verifying and backing up the database prior to migrations..."
+#   # Under set -e a failing python3 would stop the install, so check its status explicitly and keep going
+#   if ! python3 "$REPO_DIR/scripts/sqlite_maintenance.py" backup "$SRC" "$DEST" --checkpoint; then
+#     backup_failed="true"
+#     echo -e "\033[33mWARNING: Database backup failed; continuing without a pre-migration backup. \033[0m"
+#   fi
+# else
+#   echo "Source database not found, skipping copying database."
+# fi
+#
+# migration_failed="false"
+#
+# echo "Running Prisma migrations..."
+# if sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm run migrate deploy"; then
+#   echo "Prisma migrations completed successfully."
+# else
+#   migration_failed="true"
+#   echo -e "\033[33mWARNING: Prisma migrations failed! \033[0m"
+# fi
 
-SRC="/persistent/free-sleep-data/free-sleep.db"
-DEST="/persistent/free-sleep-data/free-sleep-copy.db"
-
-if [ -f "$SRC" ]; then
-  echo "Verifying and backing up the database prior to migrations..."
-  python3 "$REPO_DIR/scripts/sqlite_maintenance.py" backup "$SRC" "$DEST" --checkpoint
-else
-  echo "Source database not found, skipping copying database."
-fi
-
+# Status flags are still read by the summary at the end of the script.
+backup_failed="false"
 migration_failed="false"
-
-echo "Running Prisma migrations..."
-if sudo -u "$USERNAME" bash -c "cd '$SERVER_DIR' && /home/$USERNAME/.volta/bin/npm run migrate deploy"; then
-  echo "Prisma migrations completed successfully."
-else
-  migration_failed="true"
-  echo -e "\033[33mWARNING: Prisma migrations failed! \033[0m"
-fi
 
 
 echo ""
@@ -324,6 +411,12 @@ echo ""
 
 sh /home/dac/free-sleep/scripts/add_shortcuts.sh
 
+# The new installation is complete, so the previous one is no longer needed.
+if [ -n "$PREVIOUS_BACKUP_DIR" ] && [ -d "$PREVIOUS_BACKUP_DIR" ]; then
+  echo "Removing previous installation backup at $PREVIOUS_BACKUP_DIR..."
+  rm -rf "$PREVIOUS_BACKUP_DIR"
+fi
+
 # --------------------------------------------------------------------------------
 # Finish
 echo "This is your dac.sock path (if it doesn't end in dac.sock, contact support):"
@@ -332,6 +425,14 @@ cat /persistent/free-sleep-data/dac_sock_path.txt 2>/dev/null || echo "No dac.so
 echo -e "\033[0;32mInstallation complete! The Free Sleep server is running and will start automatically on boot.\033[0m"
 echo -e "\033[0;32mSee logs with: journalctl -u free-sleep --no-pager --output=cat\033[0m"
 
+if [ "$backup_failed" = "true" ]; then
+  echo -e "\033[33mWARNING: The pre-migration database backup failed, so no backup was saved to /persistent/free-sleep-data/free-sleep-copy.db \033[0m"
+fi
+
 if [ "$migration_failed" = "true" ]; then
-  echo -e "\033[33mWARNING: Prisma migrations failed! A backup of your database prior to the migration was saved to /persistent/free-sleep-data/free-sleep-copy.db \033[0m"
+  if [ "$backup_failed" = "true" ]; then
+    echo -e "\033[33mWARNING: Prisma migrations failed! No pre-migration backup is available. \033[0m"
+  else
+    echo -e "\033[33mWARNING: Prisma migrations failed! A backup of your database prior to the migration was saved to /persistent/free-sleep-data/free-sleep-copy.db \033[0m"
+  fi
 fi

@@ -1,11 +1,10 @@
 import { readFile } from 'fs/promises';
 import memoryDB from '../db/memoryDB.js';
 import logger from '../logger.js';
+import { BASE_CONFIG_PATH } from '../config.js';
 import { assertBluetoothCtlAvailable, BleProcess, spawnBluetoothCtl } from './bluetoothctlProcess.js';
 
-// Configuration file path. Overridable via BASE_CONFIG_PATH; falls back to the default when unset or empty.
-const DEFAULT_BASE_CONFIG_PATH = '/persistent/AdjustableBaseConfiguration.json';
-const BASE_CONFIG_PATH = process.env.BASE_CONFIG_PATH?.trim() || DEFAULT_BASE_CONFIG_PATH;
+const INIT_RETRY_DELAY_MS = 30_000; // Delay between base initialization retries.
 
 interface BaseConfiguration {
   Address: string;
@@ -220,6 +219,7 @@ export class TriMixBaseControl {
   private _isConfigured = false;
   private initializationAttempts = 0;
   private maxInitializationAttempts = 3;
+  private lastConfigLoadError: string | null = null;
 
   // An optional BleProcess is used instead of spawning bluetoothctl.
   constructor(bleProcess?: BleProcess) {
@@ -244,12 +244,16 @@ export class TriMixBaseControl {
 
       if (this.initializationAttempts <= this.maxInitializationAttempts) {
         logger.warn(
-          `Failed to load base configuration. Attempt ${this.initializationAttempts}/${this.maxInitializationAttempts}. Retrying in 30s...`,
+          `Failed to load base configuration from ${BASE_CONFIG_PATH}: ${this.lastConfigLoadError}. ` +
+            `Attempt ${this.initializationAttempts}/${this.maxInitializationAttempts}. Retrying in ${INIT_RETRY_DELAY_MS / 1000}s...`,
         );
-        setTimeout(() => this.initialize(), 30000);
+        setTimeout(() => this.initialize(), INIT_RETRY_DELAY_MS);
         return;
       } else {
-        logger.info('Base configuration file not found after maximum attempts. Base control will be disabled.');
+        logger.warn(
+          `Base configuration could not be loaded from ${BASE_CONFIG_PATH} after maximum attempts ` +
+            `(last error: ${this.lastConfigLoadError}). Base control will be disabled.`,
+        );
         this._isConfigured = false;
         this.updateMemoryDBStatus();
         return;
@@ -267,13 +271,19 @@ export class TriMixBaseControl {
   private async loadConfiguration(): Promise<boolean> {
     try {
       const configData = await readFile(BASE_CONFIG_PATH, 'utf-8');
-      this.baseConfig = JSON.parse(configData) as BaseConfiguration;
-      this.baseAddress = this.baseConfig.Address;
+      const config = JSON.parse(configData) as BaseConfiguration;
+      if (typeof config.Address !== 'string' || config.Address === '') {
+        throw new Error('"Address" is missing or not a non-empty string');
+      }
+      this.baseConfig = config;
+      this.baseAddress = config.Address;
       const macForPath = this.baseAddress.replace(/:/g, '_');
       this.notifyCharacteristicPath = `/org/bluez/hci0/dev_${macForPath}/service0008/char0009`;
       this.writeCharacteristicPath = `/org/bluez/hci0/dev_${macForPath}/service0008/char000f`;
+      this.lastConfigLoadError = null;
       return true;
     } catch (error) {
+      this.lastConfigLoadError = error instanceof Error ? error.message : String(error);
       return false;
     }
   }
@@ -671,11 +681,9 @@ export function initTrimixBase(bleProcess?: BleProcess): TriMixBaseControl {
 }
 
 /**
- * Return the running base controller. Throws if initTrimixBase() has not been called.
+ * Return the running base controller, or null if initTrimixBase() has not been called
+ * (for example, when no base is configured).
  */
-export function getTrimixBase(): TriMixBaseControl {
-  if (!trimixBaseInstance) {
-    throw new Error('Base control has not been initialized');
-  }
+export function getTrimixBase(): TriMixBaseControl | null {
   return trimixBaseInstance;
 }

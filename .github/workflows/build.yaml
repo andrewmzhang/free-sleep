@@ -191,12 +191,21 @@ jobs:
                 diffSection = `\nDeploy diff omitted: ${diffLines} lines, ${diffBytes} bytes (limits: ${diffLimit} lines, ${byteLimit} bytes). See the deploy branch README.md.\n`;
               }
             }
+            // One-line installer command for this PR's deploy branch, passing its archive as --repo-url.
+            const installUrl = `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}/scripts/install.sh`;
+            const archiveUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${branch}.zip`;
+            const installSection = `\nInstall this PR's build on the Pod:\n\n\`\`\`sh\ncurl -fsSL "${installUrl}" | bash -s -- --repo-url "${archiveUrl}"\n\`\`\`\n`;
+            // <relative-time> is rendered in the viewer's browser: it shows "X minutes ago" and a tooltip in their locale.
+            // The text inside the element is the fallback shown when scripts do not run (absolute time in Central).
+            const now = new Date();
+            const isoNow = now.toISOString();
             const updated = new Intl.DateTimeFormat('en-US', {
               timeZone: 'America/Chicago',
               year: 'numeric', month: 'short', day: 'numeric',
-              hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
-            }).format(new Date());
-            const body = `${marker}\nDeploy branch for this PR: [\`${branch}\`](${branchUrl})\n${commitLine}Last updated: ${updated}\n\nDiff and apply instructions are in that branch's README.md.${diffSection}`;
+              hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+            }).format(now);
+            const updatedHtml = `<relative-time datetime="${isoNow}" format="auto">${updated}</relative-time>`;
+            const body = `${marker}\nDeploy branch for this PR: [\`${branch}\`](${branchUrl})\n${commitLine}Last updated: ${updatedHtml}\n\n${installSection}\nDiff and apply instructions are in that branch's README.md.${diffSection}`;
             const issue_number = context.issue.number;
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
             const existing = comments.find(c => c.body && c.body.includes(marker));

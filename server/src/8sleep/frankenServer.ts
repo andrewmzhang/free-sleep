@@ -295,10 +295,10 @@ export class FrankenServer {
     }
 
     this.server = createServer();
-    this.server.on('error', (error) => logger.error({ error, message: 'server error' }));
+    this.server.on('error', (error) => logger.error('server error:', error));
     this.server.on('connection', (socket) => {
       logger.info(`FrankenServer has received a connection from socket path: ${dacSockPath}`);
-      socket.on('error', (error) => logger.error({ error, message: 'Unix socket connection error' }));
+      socket.on('error', (error) => logger.error('Unix socket connection error:', error));
       this.openSockets.add(socket);
       socket.on('close', () => this.openSockets.delete(socket));
 

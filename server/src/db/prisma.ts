@@ -7,15 +7,9 @@ export const prisma = new PrismaClient({
 });
 
 prisma.$on('error', (event) => {
-  logger.error({
-    message: event.message,
-    target: event.target,
-  });
+  logger.error(`Prisma error: ${event.message} (target: ${event.target})`);
 });
 
 prisma.$on('warn', (event) => {
-  logger.warn({
-    message: event.message,
-    target: event.target,
-  });
+  logger.warn(`Prisma warning: ${event.message} (target: ${event.target})`);
 });
