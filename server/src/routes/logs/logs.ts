@@ -1,12 +1,23 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import readline from 'readline';
 import logger from '../../logger.js';
+import { getLogDir } from '../../paths.js';
 
 const router = express.Router();
 
-const LOGS_DIRS = ['/persistent/free-sleep-data/logs', '/var/log'];
+// LOG_DIRS (colon-separated) overrides the default directories. Read per request, so tests can set it after import.
+function getLogDirs(): string[] {
+  const override = process.env.LOG_DIRS?.split(path.delimiter).filter(Boolean);
+  return override ?? [getLogDir(), '/var/log'];
+}
+
+// A bare file name only: no path separators, no leading dots, must end in .log.
+const LOG_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.log$/;
+
+const TAIL_LINES = 1000;
+const POLL_INTERVAL_MS = 1000;
+const NEWLINE = 0x0a;
 
 const { promises: fsPromises } = fs;
 
@@ -16,11 +27,25 @@ type LogFile = {
   mtime: number;
 };
 
+// Reads bytes [start, end) from a file.
+async function readBytes(file: string, start: number, end: number): Promise<Buffer> {
+  const length = end - start;
+  if (length <= 0) return Buffer.alloc(0);
+  const handle = await fsPromises.open(file, 'r');
+  try {
+    const buffer = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, start);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 // Endpoint to list all log files as clickable links
 router.get('/', async (req, res) => {
   try {
     const logFilesPerDir = await Promise.all(
-      LOGS_DIRS.map(async (dir) => {
+      getLogDirs().map(async (dir) => {
         try {
           await fsPromises.access(dir, fs.constants.R_OK);
         } catch {
@@ -73,6 +98,7 @@ router.get('/', async (req, res) => {
 });
 
 
+// Streams the last TAIL_LINES lines, then only the lines appended afterwards.
 router.get('/:filename', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -80,15 +106,18 @@ router.get('/:filename', async (req, res) => {
 
   const filename = req.params.filename;
 
-  let logFilePath = null;
-  for (const dir of LOGS_DIRS) {
-    const fullPath = path.join(dir, filename);
-    try {
-      await fsPromises.access(fullPath, fs.constants.R_OK);
-      logFilePath = fullPath;
-      break;
-    } catch {
-      continue;
+  // Reject anything that is not a plain log file name, so the value cannot escape the log directories.
+  let logFilePath: string | null = null;
+  if (LOG_FILENAME_PATTERN.test(filename)) {
+    for (const dir of getLogDirs()) {
+      const fullPath = path.join(dir, filename);
+      try {
+        await fsPromises.access(fullPath, fs.constants.R_OK);
+        logFilePath = fullPath;
+        break;
+      } catch {
+
+      }
     }
   }
 
@@ -97,35 +126,58 @@ router.get('/:filename', async (req, res) => {
     return res.end();
   }
 
-  let logBuffer = [];
+  const file: string = logFilePath;
 
-  const fileStream = fs.createReadStream(logFilePath, { encoding: 'utf8' });
-  const rl = readline.createInterface({ input: fileStream });
+  const sendMessage = (lines: string[]) => {
+    res.write(`data: ${JSON.stringify({ message: lines.join('\n') })}\n\n`);
+  };
 
-  for await (const line of rl) {
-    logBuffer.push(line);
-    if (logBuffer.length > 1000) logBuffer.shift(); // Keep last 1000 lines
-  }
+  // Initial snapshot: the last complete lines in the file. `offset` is the byte position after the last newline sent.
+  const initialStat = await fsPromises.stat(file);
+  const initialData = await readBytes(file, 0, initialStat.size);
+  const lastNewline = initialData.lastIndexOf(NEWLINE);
+  const initialLines = lastNewline === -1
+    ? []
+    : initialData.subarray(0, lastNewline).toString('utf8').split('\n');
+  sendMessage(initialLines.slice(-TAIL_LINES));
 
-  res.write(`data: ${JSON.stringify({ message: logBuffer.join('\n') })}\n\n`);
+  let offset = lastNewline + 1;
+  let inode = initialStat.ino;
+  let reading = false;
 
-  // @ts-ignore
-  const logStream = fs.watch(logFilePath, { interval: 1000 }, async () => {
-    const newFileStream = fs.createReadStream(logFilePath, { encoding: 'utf8' });
-    const newRl = readline.createInterface({ input: newFileStream });
+  // Sends only the bytes appended since the last update. Rotation (new inode) or truncation (smaller file) restarts from the top.
+  const pumpAppendedLines = async () => {
+    if (reading) return;
+    reading = true;
+    try {
+      const stat = await fsPromises.stat(file);
+      if (stat.ino !== inode || stat.size < offset) {
+        inode = stat.ino;
+        offset = 0;
+      }
 
-    const newLogs = [];
-    for await (const line of newRl) newLogs.push(line);
+      const chunk = await readBytes(file, offset, stat.size);
+      const newline = chunk.lastIndexOf(NEWLINE);
+      if (newline === -1) return; // Wait for a complete line before sending anything.
 
-    if (newLogs.length > logBuffer.length) {
-      const newEntries = newLogs.slice(-1000);
-      logBuffer = newEntries;
-      res.write(`data: ${JSON.stringify({ message: newEntries.join('\n') })}\n\n`);
+      offset += newline + 1;
+      sendMessage(chunk.subarray(0, newline).toString('utf8').split('\n'));
+    } catch (error) {
+      // The file can be missing for a moment during rotation; the next poll retries.
+      logger.debug(`Log stream skipped an update for ${file}: ${error}`);
+    } finally {
+      reading = false;
     }
-  });
+  };
+  const onChange = () => {
+    void pumpAppendedLines();
+  };
+
+  // watchFile polls at the given interval, and unlike fs.watch it keeps working across rename-based rotation.
+  fs.watchFile(file, { interval: POLL_INTERVAL_MS }, onChange);
 
   req.on('close', () => {
-    logStream.close();
+    fs.unwatchFile(file, onChange);
     res.end();
   });
 });

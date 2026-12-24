@@ -24,6 +24,8 @@ const port = 3000;
 const app = express();
 let server: Server | undefined;
 let frankenMonitor: FrankenMonitor | undefined;
+let wifiSignalTimer: NodeJS.Timeout | undefined;
+let shuttingDown = false;
 
 async function disconnectPrisma() {
   try {
@@ -48,23 +50,32 @@ async function disconnectPrisma() {
 }
 
 
-// Graceful Shutdown Function
-async function gracefulShutdown(signal: string) {
+// Graceful Shutdown Function. exitCode is 0 for a requested stop and 1 for a crash.
+async function gracefulShutdown(signal: string, exitCode = 0) {
+  if (shuttingDown) {
+    logger.debug(`Received ${signal} while already shutting down; ignoring.`);
+    return;
+  }
+  shuttingDown = true;
   logger.debug(`\nReceived ${signal}. Initiating graceful shutdown...`);
-  let finishedExiting = false;
 
-  // Force shutdown after 10 seconds
-  setTimeout(() => {
-    if (finishedExiting) return;
-    const error = new Error('Could not close connections in time. Forcing shutdown.');
-    logger.error('Forced shutdown:', error);
+  // Force exit if the steps below hang. unref() stops this timer from keeping the process alive by itself.
+  const forceExitTimer = setTimeout(() => {
+    logger.error('Forced shutdown: could not close connections in time.');
     process.exit(1);
   }, 15_000);
-  logger.debug('Stopping node-schedule');
-  await schedule.gracefulShutdown();
-  await stopJobScheduler();
-  await disconnectPrisma();
+  forceExitTimer.unref();
 
+  clearInterval(wifiSignalTimer);
+
+  try {
+    logger.debug('Stopping node-schedule');
+    await schedule.gracefulShutdown();
+    await stopJobScheduler();
+  } catch (err) {
+    logger.error(`Error stopping schedulers: ${err}`);
+  }
+  await disconnectPrisma();
 
   try {
     if (server) {
@@ -83,10 +94,23 @@ async function gracefulShutdown(signal: string) {
     logger.error(`Error during shutdown: ${err}`);
   }
 
-  finishedExiting = true;
+  clearTimeout(forceExitTimer);
   logger.debug('Exiting now...');
-  process.exit(0);
+  process.exit(exitCode);
 }
+
+// Registered at module load, so the handlers also cover startup failures.
+process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+  logger.error(err);
+  void gracefulShutdown('uncaughtException', 1);
+});
+process.on('unhandledRejection', (reason, promise) => {
+  logger.error(`Unhandled Rejection at: ${promise}, reason: ${reason}`);
+  void gracefulShutdown('unhandledRejection', 1);
+});
 
 // Initialize Franken on server startup
 async function initFranken() {
@@ -111,6 +135,8 @@ const initFrankenMonitor = () => {
 
 // Main startup function
 async function startServer() {
+  // Data and lowdb folders must exist before any DB file is read or written
+  config.ensureDataFolders();
   // In-memory state must be ready before routes and jobs can read it
   await initMemoryDB();
   // Settings must be loaded before routes and jobs read them
@@ -144,22 +170,7 @@ async function startServer() {
       });
   }
   void loadWifiSignalStrength();
-  setInterval(loadWifiSignalStrength, 10_000);
-
-  // Register signal handlers for graceful shutdown
-  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-
-  // Handle uncaught exceptions and rejections
-  process.on('uncaughtException', async (err) => {
-    console.error('Uncaught Exception:', err);
-    logger.error(err);
-    await gracefulShutdown('uncaughtException');
-  });
-  process.on('unhandledRejection', async (reason, promise) => {
-    logger.error(`Unhandled Rejection at: ${promise}, reason: ${reason}`);
-    await gracefulShutdown('unhandledRejection');
-  });
+  wifiSignalTimer = setInterval(() => void loadWifiSignalStrength(), 10_000);
 }
 
 // Actually start the server

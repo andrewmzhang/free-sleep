@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import { Box } from '@mui/material';
 import Navbar from './Navbar';
+import BuildInfo from './BuildInfo';
 
 export default function Layout() {
   return (
@@ -14,6 +15,7 @@ export default function Layout() {
         } }
       >
         <Outlet/>
+        <BuildInfo/>
       </Box>
     </Box>
   );

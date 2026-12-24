@@ -217,8 +217,7 @@ export class Franken {
    * @param data - The bytes to write.
    */
   private async write(data: Buffer) {
-    // @ts-ignore
-    await toPromise(cb => this.socket.write(data, cb));
+    await toPromise<void>(cb => this.socket.write(data, cb));
   }
 }
 

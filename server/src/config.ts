@@ -1,23 +1,23 @@
 import { existsSync, mkdirSync, readFileSync } from 'fs';
+import path from 'path';
 import logger from './logger.js';
+import { getDataFolder } from './paths.js';
 
 // Adjustable base configuration file. Overridable via BASE_CONFIG_PATH; falls back to the default when unset or empty.
-export const BASE_CONFIG_PATH =
-    process.env.BASE_CONFIG_PATH?.trim() || '/persistent/AdjustableBaseConfiguration.json';
+const BASE_CONFIG_PATH_DEFAULT = '/persistent/AdjustableBaseConfiguration.json';
+const SPECIALIZATION_PATH = '/persistent/deviceinfo/specialization';
+const POD3_DAC_SOCK_PATH = '/deviceinfo/dac.sock';
 
-function checkIfDacSockPathConfigured(): string | undefined {
+// Reads <data folder>/dac_sock_path.txt, which overrides the dac.sock location when present.
+function readDacSockPathOverride(dataFolder: string): string | undefined {
+  const filePath = path.join(dataFolder, 'dac_sock_path.txt');
   try {
-    // Check if the file exists
-    const filePath = `${process.env.DATA_FOLDER || '/persistent/free-sleep-data/'}dac_sock_path.txt`;
     if (!existsSync(filePath)) {
-      logger.debug(`dac.sock path not configured, defaulting to pod 3 path...`);
       return;
     }
 
-    const data = readFileSync(filePath, 'utf8');
-
     // Remove all newline characters
-    return data.replace(/\r?\n/g, '');
+    return readFileSync(filePath, 'utf8').replace(/\r?\n/g, '');
   } catch (error) {
     logger.error(error);
   }
@@ -29,8 +29,6 @@ export enum DeviceSpecialization {
   Pillow = 'pillow',
   Unknown = 'unknown',
 }
-
-const SPECIALIZATION_PATH = '/persistent/deviceinfo/specialization';
 
 function readSpecialization(): DeviceSpecialization {
   try {
@@ -45,33 +43,15 @@ function readSpecialization(): DeviceSpecialization {
 }
 
 
-type FirmwareVersion = 'pod3FirmwareReset' | 'pod4FirmwareReset' | 'remoteDevMode';
-
-interface FirmwareConfig {
-  dacLocation: string;
-}
-
-const FIRMWARE_MAP: Record<FirmwareVersion, FirmwareConfig> = {
-  remoteDevMode: {
-    dacLocation: `${process.env.DATA_FOLDER}/dac.sock`,
-  },
-  pod3FirmwareReset: {
-    dacLocation: '/deviceinfo/dac.sock',
-  },
-  pod4FirmwareReset: {
-    dacLocation: '/persistent/deviceinfo/dac.sock',
-  },
-};
-
-
+// Reads the environment only. Files and folders are touched later, by ensureDataFolders() or on first access of a getter.
 class Config {
   private static instance: Config;
-  public dbFolder: string;
-  public lowDbFolder: string;
-  public remoteDevMode: boolean;
-  public initBase: boolean;
-  public specialization: DeviceSpecialization;
-  public dacSockPath: string;
+  public readonly dbFolder: string;
+  public readonly lowDbFolder: string;
+  public readonly remoteDevMode: boolean;
+  public readonly baseConfigPath: string;
+  private resolvedDacSockPath?: string;
+  private resolvedSpecialization?: DeviceSpecialization;
 
 
   private constructor() {
@@ -79,32 +59,50 @@ class Config {
       throw new Error('Missing DATA_FOLDER || ENV in env');
     }
     this.remoteDevMode = process.env.ENV === 'local';
-    this.initBase = existsSync(BASE_CONFIG_PATH);
-    this.specialization = readSpecialization();
-    this.dacSockPath = this.detectSockPath();
-    this.dbFolder = process.env.DATA_FOLDER;
-    this.lowDbFolder = `${this.dbFolder}lowdb/`;
+    this.baseConfigPath = process.env.BASE_CONFIG_PATH?.trim() || BASE_CONFIG_PATH_DEFAULT;
+    this.dbFolder = getDataFolder();
+    this.lowDbFolder = path.join(this.dbFolder, 'lowdb');
+  }
 
-    // Ensure directories exist
+  // Whether the adjustable base configuration file exists.
+  public get initBase(): boolean {
+    return existsSync(this.baseConfigPath);
+  }
+
+  public get specialization(): DeviceSpecialization {
+    this.resolvedSpecialization ??= readSpecialization();
+    return this.resolvedSpecialization;
+  }
+
+  public get dacSockPath(): string {
+    this.resolvedDacSockPath ??= this.detectSockPath();
+    return this.resolvedDacSockPath;
+  }
+
+  // Lets tests point the socket somewhere else.
+  public set dacSockPath(value: string) {
+    this.resolvedDacSockPath = value;
+  }
+
+  // Creates the data and lowdb folders. Call once at startup.
+  public ensureDataFolders(): void {
     mkdirSync(this.dbFolder, { recursive: true });
     mkdirSync(this.lowDbFolder, { recursive: true });
   }
 
   private detectSockPath(): string {
-    const dacSockPath = checkIfDacSockPathConfigured();
-
-    if (dacSockPath) {
-      logger.debug(`'Custom dac.sock path configured, using ${dacSockPath}`);
-      return dacSockPath;
-    } else if (!this.remoteDevMode) {
-      logger.debug('No dac.sock path configured, defaulting to pod 3 path');
-      return FIRMWARE_MAP.pod3FirmwareReset.dacLocation;
-
-    } else if (this.remoteDevMode) {
-      return FIRMWARE_MAP.remoteDevMode.dacLocation;
-    } else {
-      throw new Error('Error - Did not detect device firmware');
+    const configured = readDacSockPathOverride(this.dbFolder);
+    if (configured) {
+      logger.debug(`'Custom dac.sock path configured, using ${configured}`);
+      return configured;
     }
+
+    if (this.remoteDevMode) {
+      return path.join(this.dbFolder, 'dac.sock');
+    }
+
+    logger.debug('No dac.sock path configured, defaulting to pod 3 path');
+    return POD3_DAC_SOCK_PATH;
   }
 
   public static getInstance(): Config {

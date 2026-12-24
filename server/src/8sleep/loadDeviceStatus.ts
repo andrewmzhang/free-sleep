@@ -15,6 +15,7 @@ type Gesture = {
   l: number;
   r: number;
 }
+type TapCounts = NonNullable<NonNullable<DeviceStatus['left']>['taps']>;
 const RawDeviceData = z.object({
   tgHeatLevelR: z.string().regex(/^-?\d+$/, { message: 'tgHeatLevelR must be a numeric value in a string' }),
   tgHeatLevelL: z.string().regex(/^-?\d+$/, { message: 'tgHeatLevelL must be a numeric value in a string' }),
@@ -80,9 +81,9 @@ export const INVERTED_SETTINGS_KEY_MAPPING = _.invert(SETTINGS_KEY_MAPPING);
 const decodeSettings = (rawSettings: string): DeviceStatus['settings'] => {
   // Convert hex string to a buffer
   const cborBuffer = Buffer.from(rawSettings.replace(/"/g, ''), 'hex');
-  const decoded = cbor.decode(cborBuffer);
-  // @ts-ignore
-  const renamedDecoded = _.mapKeys(decoded, (value, key) => SETTINGS_KEY_MAPPING[key] || key);
+  const decoded = cbor.decode(cborBuffer) as Record<string, unknown>;
+  const renamedDecoded = _.mapKeys(decoded, (_value, key) =>
+    SETTINGS_KEY_MAPPING[key as keyof typeof SETTINGS_KEY_MAPPING] || key);
   return renamedDecoded as DeviceStatus['settings'];
 };
 
@@ -188,18 +189,19 @@ export async function loadDeviceStatus(response: string, getGestures: boolean): 
   };
   if (getGestures) {
     try {
-      // @ts-expect-error - fields get populated below
-      deviceStatus.left.taps = {};
-      // @ts-expect-error - fields get populated below
-      deviceStatus.right.taps = {};
+      // Gesture counts the device did not report stay unset.
+      const leftTaps: Partial<TapCounts> = {};
+      const rightTaps: Partial<TapCounts> = {};
       for (const field of GestureSchema.options) {
         const data = rawDeviceData[field];
         if (!data) continue;
 
         const taps = JSON.parse(data) as Gesture;
-        deviceStatus.left.taps![field] = taps.l;
-        deviceStatus.right.taps![field] = taps.r;
+        leftTaps[field] = taps.l;
+        rightTaps[field] = taps.r;
       }
+      deviceStatus.left.taps = leftTaps as TapCounts;
+      deviceStatus.right.taps = rightTaps as TapCounts;
     } catch (error) {
       logger.error(error);
     }

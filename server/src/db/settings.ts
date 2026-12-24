@@ -4,6 +4,7 @@ import { Low } from 'lowdb';
 import { JSONFile } from 'lowdb/node';
 
 import { Settings, SideSettings } from './settingsSchema.js';
+import path from 'path';
 import config from '../config.js';
 
 const defaultSideSettings: SideSettings = {
@@ -59,7 +60,7 @@ const defaultData: Settings = {
   },
 };
 
-const file = new JSONFile<Settings>(`${config.lowDbFolder}settingsDB.json`);
+const file = new JSONFile<Settings>(path.join(config.lowDbFolder, 'settingsDB.json'));
 // Starts with defaults so reads before initSettingsDB() still see a valid shape.
 const settingsDB = new Low<Settings>(file, defaultData);
 

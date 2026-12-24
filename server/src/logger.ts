@@ -3,11 +3,25 @@ import path from 'path';
 import winston from 'winston';
 import moment from 'moment-timezone';
 import { format as utilFormat } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { getLogDir } from './paths.js';
 
 const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const;
 type LogLevel = (typeof LOG_LEVELS)[number];
 const DEFAULT_LOG_LEVEL: LogLevel = 'warn';
-const DEFAULT_LOG_TIMEZONE = 'America/Chicago';
+// Fallback zone when LOG_TIMEZONE_DEFAULT is unset or empty.
+const FALLBACK_LOG_TIMEZONE = 'UTC';
+
+// Reads LOG_TIMEZONE_DEFAULT. Falls back to UTC when unset or empty.
+function resolveDefaultLogTimeZone(): string {
+  const requested = (process.env.LOG_TIMEZONE_DEFAULT || '').trim();
+  if (!requested) return FALLBACK_LOG_TIMEZONE;
+  if (moment.tz.zone(requested)) return requested;
+  console.warn(`Unknown LOG_TIMEZONE_DEFAULT '${requested}', using '${FALLBACK_LOG_TIMEZONE}'.`);
+  return FALLBACK_LOG_TIMEZONE;
+}
+
+const DEFAULT_LOG_TIMEZONE = resolveDefaultLogTimeZone();
 
 const isLogLevel = (value: string): value is LogLevel => (LOG_LEVELS as readonly string[]).includes(value);
 
@@ -20,7 +34,7 @@ function resolveLogLevel(): LogLevel {
   return DEFAULT_LOG_LEVEL;
 }
 
-// Reads LOG_TIMEZONE (an IANA name such as America/Chicago). Falls back to the default when it is unset or unknown.
+// Reads LOG_TIMEZONE (an IANA name such as America/Chicago). Falls back to LOG_TIMEZONE_DEFAULT, then UTC, when it is unset or unknown.
 function resolveLogTimeZone(): string {
   const requested = (process.env.LOG_TIMEZONE || '').trim();
   if (!requested) return DEFAULT_LOG_TIMEZONE;
@@ -33,8 +47,7 @@ const LOG_TIMEZONE = resolveLogTimeZone();
 
 // Adds a file transport under <DATA_FOLDER>/logs when that folder is writable. Otherwise logs go to the console only.
 function createFileTransports(): winston.transport[] {
-  const dataFolder = process.env.DATA_FOLDER || '/persistent/free-sleep-data/';
-  const logDir = path.join(dataFolder, 'logs');
+  const logDir = getLogDir();
   const logFile = path.join(logDir, 'free-sleep.log');
   try {
     fs.mkdirSync(logDir, { recursive: true });
@@ -53,7 +66,7 @@ function createFileTransports(): winston.transport[] {
           : typeof error === 'string'
             ? error
             : 'Unknown error';
-    console.warn(`Logger cannot write to ${logDir}, and '${process.env.DATA_FOLDER}' file logging disabled: ${errorMessage}`);
+    console.warn(`Logger cannot write to ${logDir}, file logging disabled: ${errorMessage}`);
     return [];
   }
 }
@@ -81,20 +94,32 @@ const logger = winston.createLogger({
   ],
 });
 
-function getCaller() {
-  const stack = new Error().stack?.split('\n') || [];
-  const caller = stack[3] || '';
+const SELF_FILE = fileURLToPath(import.meta.url);
 
-  const match = caller.match(/\((.+):(\d+):(\d+)\)/);
+export type FrameLocation = { file: string; line: string };
 
-  if (!match) {
+// Parses one stack line, such as "at fn (/path/file.ts:12:3)" or "at /path/file.ts:12:3".
+export function parseFrameLocation(frame: string): FrameLocation | undefined {
+  const match = frame.trim().replace(/^at\s+/, '').match(/(?:\(|^)([^()]+?):(\d+):\d+\)?$/);
+  if (!match) return undefined;
+  return { file: match[1].replace(/^file:\/\//, ''), line: match[2] };
+}
+
+// Returns the first stack frame that is not this module. Does not assume a fixed depth, so wrapper changes do not break it.
+export function findCallerFrame(stack: string, selfFile: string = SELF_FILE): FrameLocation | undefined {
+  for (const frame of stack.split('\n').slice(1)) {
+    const location = parseFrameLocation(frame);
+    if (location && location.file !== selfFile) return location;
+  }
+  return undefined;
+}
+
+function getCaller(): FrameLocation {
+  const frame = findCallerFrame(new Error().stack ?? '');
+  if (!frame) {
     return { file: 'unknown', line: '?' };
   }
-
-  return {
-    file: path.relative(process.cwd(), match[1]),
-    line: match[2],
-  };
+  return { file: path.relative(process.cwd(), frame.file), line: frame.line };
 }
 
 // Renders a non-string log message as readable text.
@@ -102,7 +127,7 @@ function describe(value: unknown): string {
   if (value instanceof Error) return value.stack || value.message;
   if (typeof value === 'object' && value !== null) {
     // JSON.stringify drops Error's non-enumerable message and stack, so copy them out explicitly.
-    return JSON.stringify(value, (_key, v) =>
+    return JSON.stringify(value, (_key: string, v: unknown) =>
       v instanceof Error ? { name: v.name, message: v.message, stack: v.stack } : v);
   }
   return String(value);
@@ -118,23 +143,11 @@ LOG_LEVELS.forEach(level => {
   logger[level] = ((message: unknown, ...args: unknown[]) => {
     const caller = getCaller();
 
-    const extra = args.map(arg => {
-      if (arg instanceof Error) {
-        return arg.stack || arg.message;
-      }
-
-      if (typeof arg === 'object' && arg !== null) {
-        return JSON.stringify(arg);
-      }
-
-      return String(arg);
-    }).join(' ');
-
     // Non-string messages (Errors, plain objects) would otherwise print as "[object Object]".
     const text = typeof message === 'string' ? message : describe(message);
 
-    // Support %s, %d, etc.
-    const finalMessage = extra ? utilFormat(text, ...args) : text;
+    // With extra arguments, format them in (%s, %d, and trailing values). Otherwise log the text as is.
+    const finalMessage = args.length > 0 ? utilFormat(text, ...args) : text;
     original[level](finalMessage, caller);
   }) as winston.LeveledLogMethod;
 });
