@@ -198,7 +198,6 @@ export class Franken {
      * @param data - The bytes to write.
      */
     async write(data) {
-        // @ts-ignore
         await toPromise(cb => this.socket.write(data, cb));
     }
 }

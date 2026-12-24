@@ -2,6 +2,7 @@
 import _ from 'lodash';
 import { Low } from 'lowdb';
 import { JSONFile } from 'lowdb/node';
+import path from 'path';
 import config from '../config.js';
 export const defaultServicesData = {
     biometrics: {
@@ -52,7 +53,7 @@ export const defaultServicesData = {
         }
     }
 };
-const file = new JSONFile(`${config.lowDbFolder}servicesDB.json`);
+const file = new JSONFile(path.join(config.lowDbFolder, 'servicesDB.json'));
 // Starts with defaults so reads before initServicesDB() still see a valid shape.
 const servicesDB = new Low(file, defaultServicesData);
 let isServicesDBInitialized = false;

@@ -72350,6 +72350,42 @@ function Navbar() {
     ] });
 }
 //#endregion
+//#region src/components/BuildInfo.tsx
+var formatCommitDate = (isoDate) => {
+    const date = new Date(isoDate);
+    if (Number.isNaN(date.getTime())) return isoDate;
+    return date.toLocaleString(void 0, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short"
+    });
+};
+function BuildInfo() {
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, {
+        component: "footer",
+        sx: {
+            px: 2.5,
+            py: 2,
+            textAlign: "center"
+        },
+        children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Typography, {
+            variant: "caption",
+            color: "text.secondary",
+            component: "p",
+            title: "034787d0c7ae7ee9e40028b803f70a045a3179b5",
+            children: [
+                "Commit ",
+                "034787d0c7ae7ee9e40028b803f70a045a3179b5".slice(0, 7),
+                " · ",
+                formatCommitDate("2026-12-24T01:04:18-06:00")
+            ]
+        })
+    });
+}
+//#endregion
 //#region src/components/Layout.tsx
 function Layout() {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Box, {
@@ -72358,7 +72394,7 @@ function Layout() {
             minHeight: "100dvh",
             bgcolor: "background.default"
         },
-        children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navbar, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box, {
+        children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navbar, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Box, {
             component: "main",
             sx: {
                 ml: { md: "224px" },
@@ -72369,7 +72405,7 @@ function Layout() {
                     md: 5
                 }
             },
-            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {})
+            children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BuildInfo, {})]
         })]
     });
 }

@@ -48,31 +48,30 @@ router.put('/sleep/:id', async (req, res) => {
     if (!parsedData.success) {
         return res.status(400).json({ error: 'Invalid request body', details: parsedData.error.format() });
     }
-    // Convert entered_bed_at and exited_bed_at to epoch timestamps
-    const updatedRecord = { ...parsedData.data };
-    if (updatedRecord.entered_bed_at) {
-        // @ts-expect-error
-        updatedRecord.entered_bed_at = Math.floor(new Date(updatedRecord.entered_bed_at).getTime() / 1000);
-    }
-    if (updatedRecord.left_bed_at) {
-        // @ts-expect-error
-        updatedRecord.left_bed_at = Math.floor(new Date(updatedRecord.left_bed_at).getTime() / 1000);
-    }
+    // Convert entered_bed_at and left_bed_at from ISO strings to epoch seconds
+    const toEpochSeconds = (iso) => Math.floor(new Date(iso).getTime() / 1000);
+    const { entered_bed_at: enteredIso, left_bed_at: leftIso, present_intervals: presentIntervals, not_present_intervals: notPresentIntervals, ...fields } = parsedData.data;
+    const enteredAt = enteredIso ? toEpochSeconds(enteredIso) : undefined;
+    const leftAt = leftIso ? toEpochSeconds(leftIso) : undefined;
+    // Intervals are stored as a JSON string of [start, end] epoch-second pairs.
+    const toStoredIntervals = (intervals) => JSON.stringify(intervals.map(([start, end]) => [toEpochSeconds(start), toEpochSeconds(end)]));
+    const updatedRecord = {
+        ...fields,
+        ...(enteredAt !== undefined && { entered_bed_at: enteredAt }),
+        ...(leftAt !== undefined && { left_bed_at: leftAt }),
+        ...(presentIntervals && { present_intervals: toStoredIntervals(presentIntervals) }),
+        ...(notPresentIntervals && { not_present_intervals: toStoredIntervals(notPresentIntervals) }),
+    };
     // Need to recalculate the number of times someone left the bed during the new sleep interval
-    if (updatedRecord.entered_bed_at && updatedRecord.left_bed_at) {
-        // @ts-expect-error
-        updatedRecord.sleep_period_seconds = updatedRecord.left_bed_at - updatedRecord.entered_bed_at;
+    if (enteredAt !== undefined && leftAt !== undefined) {
+        updatedRecord.sleep_period_seconds = leftAt - enteredAt;
         updatedRecord.times_exited_bed = loadedExistingRecord.not_present_intervals.filter(([start, end]) => {
-            const startTime = Math.floor(new Date(start).getTime() / 1000);
-            const endTime = Math.floor(new Date(end).getTime() / 1000);
-            // @ts-ignore
-            return startTime >= updatedRecord.entered_bed_at && endTime <= updatedRecord.left_bed_at;
+            return toEpochSeconds(start) >= enteredAt && toEpochSeconds(end) <= leftAt;
         }).length;
     }
     // Update the record in the database
     const dbUpdatedRecord = await prisma.sleep_records.update({
         where: { id: parsedId },
-        // @ts-ignore
         data: updatedRecord,
     });
     // Load and return the updated record

@@ -2,13 +2,12 @@ import { exec } from 'child_process';
 import logger from '../logger.js';
 function execAsync(cmd) {
     return new Promise((resolve) => {
-        exec(cmd, { timeout: 2000 }, (error, stdout, stderr) => {
+        exec(cmd, { timeout: 2000 }, (error, stdout) => {
             if (error) {
-                return resolve({ ok: false, error: error.message.trim() });
+                resolve({ ok: false, error: error.message.trim() });
+                return;
             }
-            if (stderr) {
-                return resolve({ ok: false, error: stderr.trim() });
-            }
+            // stderr is ignored: nmcli can print warnings while stdout is still valid.
             resolve({ ok: true, stdout: stdout.trim() });
         });
     });
@@ -16,23 +15,22 @@ function execAsync(cmd) {
 export let WIFI_SIGNAL_STRENGTH = 0;
 export async function loadWifiSignalStrength() {
     try {
-        const result = await execAsync(`nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi`);
-        // @ts-expect-error
+        const result = await execAsync('nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi');
         if (!result.ok) {
             return 0;
         }
-        // @ts-expect-error
         const activeLine = result.stdout
             .split('\n')
             .find((line) => line.startsWith('yes:'));
         if (!activeLine) {
             return 0;
         }
-        const parts = activeLine.split(':');
-        WIFI_SIGNAL_STRENGTH = Number(parts[2]) || 0;
+        // SIGNAL is the last field. SSIDs can contain escaped colons, so do not index by position.
+        WIFI_SIGNAL_STRENGTH = Number(activeLine.split(':').at(-1)) || 0;
         return WIFI_SIGNAL_STRENGTH;
     }
     catch (error) {
         logger.error(error);
+        return 0;
     }
 }

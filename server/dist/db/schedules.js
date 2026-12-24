@@ -2,6 +2,7 @@
 import _ from 'lodash';
 import { Low } from 'lowdb';
 import { JSONFile } from 'lowdb/node';
+import path from 'path';
 import config from '../config.js';
 const defaultDailySchedule = {
     temperatures: {},
@@ -33,7 +34,7 @@ const defaultData = {
     left: _.cloneDeep(defaultSideSchedule),
     right: _.cloneDeep(defaultSideSchedule),
 };
-const file = new JSONFile(`${config.lowDbFolder}schedulesDB.json`);
+const file = new JSONFile(path.join(config.lowDbFolder, 'schedulesDB.json'));
 // Starts with defaults so reads before initSchedulesDB() still see a valid shape.
 const schedulesDB = new Low(file, defaultData);
 let isSchedulesDBInitialized = false;

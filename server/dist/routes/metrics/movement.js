@@ -5,19 +5,14 @@ import { prisma } from '../../db/prisma.js';
 const router = express.Router();
 router.get('/movement', async (req, res) => {
     const { startTime, endTime, side } = req.query;
-    const query = {
-        timestamp: {},
-    };
+    const timestamp = {};
+    const query = { timestamp };
     if (side)
         query.side = side;
-    if (startTime) {
-        // @ts-expect-error
-        query.timestamp.gte = moment(startTime).unix();
-    }
-    if (endTime) {
-        // @ts-expect-error
-        query.timestamp.lte = moment(endTime).unix();
-    }
+    if (startTime)
+        timestamp.gte = moment(startTime).unix();
+    if (endTime)
+        timestamp.lte = moment(endTime).unix();
     const movementRecords = await prisma.movement.findMany({
         where: query,
         orderBy: { timestamp: 'asc' },

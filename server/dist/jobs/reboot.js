@@ -7,9 +7,9 @@ export default function reboot() {
             logger.error(`Error: ${error.message}`);
             return;
         }
+        // A warning on stderr does not mean the reboot failed.
         if (stderr) {
-            logger.error(`Stderr: ${stderr}`);
-            return;
+            logger.warn(`Stderr: ${stderr}`);
         }
         logger.debug(`Stdout: ${stdout}`);
     });

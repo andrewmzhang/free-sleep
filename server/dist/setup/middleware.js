@@ -17,10 +17,28 @@ function getLocalIp() {
     }
     return 'localhost'; // Default to localhost if LAN IP isn't found
 }
+// Loopback and private IPv4 ranges the app is served from. Each address is matched in full, not by prefix.
+const PRIVATE_IPV4_PATTERNS = [
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+    /^192\.168\.\d{1,3}\.\d{1,3}$/,
+    /^172\.16\.\d{1,3}\.\d{1,3}$/,
+    /^10\.0\.\d{1,3}\.\d{1,3}$/,
+];
+function parseUrl(value) {
+    try {
+        return new URL(value);
+    }
+    catch {
+        return undefined;
+    }
+}
 /**
  * Check if the request origin is allowed, i.e., from localhost or LAN IP, or
  * matches the `ALLOWED_ORIGIN` environment variable. The function also allows
  * requests with no origin (e.g., `curl`).
+ *
+ * The origin is parsed and compared by hostname, so look-alike hosts such as
+ * `http://localhost.example.com` or `http://192.168.1.1.example.com` are rejected.
  *
  * If `ALLOWED_ORIGIN` is set to a wildcard (`*`), all origins are allowed.
  *
@@ -34,12 +52,22 @@ function isAllowedOrigin(origin) {
     if (ALLOWED_ORIGIN === '*') {
         return true;
     }
-    return !!(origin.startsWith(`http://${getLocalIp()}:`) ||
-        origin.startsWith('http://localhost') ||
-        origin.startsWith('http://192.168.') ||
-        origin.startsWith('http://172.16.') ||
-        origin.startsWith('http://10.0.') ||
-        (ALLOWED_ORIGIN && origin.startsWith(ALLOWED_ORIGIN)));
+    const parsedOrigin = parseUrl(origin);
+    if (!parsedOrigin) {
+        return false;
+    }
+    if (ALLOWED_ORIGIN && parseUrl(ALLOWED_ORIGIN)?.origin === parsedOrigin.origin) {
+        return true;
+    }
+    if (parsedOrigin.protocol !== 'http:') {
+        return false;
+    }
+    const host = parsedOrigin.hostname;
+    // URL.hostname keeps the brackets on IPv6 literals.
+    if (host === 'localhost' || host === '[::1]' || host === getLocalIp()) {
+        return true;
+    }
+    return PRIVATE_IPV4_PATTERNS.some(pattern => pattern.test(host));
 }
 export default function (app) {
     app.use((req, res, next) => {
@@ -51,16 +79,18 @@ export default function (app) {
         });
         next();
     });
-    app.use(express.json());
+    // CORS runs before the body parser, so rejected requests never get their bodies parsed.
     // Allow local development
     app.use(cors({
         origin: (origin, callback) => {
             if (isAllowedOrigin(origin)) {
                 return callback(null, true);
             }
-            return callback(new Error('Not allowed by CORS'));
+            // 403 instead of the default 500. The central error handler uses err.status.
+            return callback(Object.assign(new Error('Not allowed by CORS'), { status: 403 }));
         }
     }));
+    app.use(express.json());
     // Logging
     app.use((req, res, next) => {
         const clientIp = req.headers['x-forwarded-for'] || req.ip;

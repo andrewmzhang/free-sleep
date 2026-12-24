@@ -2,6 +2,7 @@
 import _ from 'lodash';
 import { Low } from 'lowdb';
 import { JSONFile } from 'lowdb/node';
+import path from 'path';
 import config from '../config.js';
 const defaultSideSettings = {
     name: 'Side',
@@ -54,7 +55,7 @@ const defaultData = {
         time: '14:00',
     },
 };
-const file = new JSONFile(`${config.lowDbFolder}settingsDB.json`);
+const file = new JSONFile(path.join(config.lowDbFolder, 'settingsDB.json'));
 // Starts with defaults so reads before initSettingsDB() still see a valid shape.
 const settingsDB = new Low(file, defaultData);
 let isSettingsDBInitialized = false;

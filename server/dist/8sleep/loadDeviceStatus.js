@@ -69,8 +69,7 @@ const decodeSettings = (rawSettings) => {
     // Convert hex string to a buffer
     const cborBuffer = Buffer.from(rawSettings.replace(/"/g, ''), 'hex');
     const decoded = cbor.decode(cborBuffer);
-    // @ts-ignore
-    const renamedDecoded = _.mapKeys(decoded, (value, key) => SETTINGS_KEY_MAPPING[key] || key);
+    const renamedDecoded = _.mapKeys(decoded, (_value, key) => SETTINGS_KEY_MAPPING[key] || key);
     return renamedDecoded;
 };
 const detectCoverVersion = (sensorLabel) => {
@@ -177,18 +176,19 @@ export async function loadDeviceStatus(response, getGestures) {
     };
     if (getGestures) {
         try {
-            // @ts-expect-error - fields get populated below
-            deviceStatus.left.taps = {};
-            // @ts-expect-error - fields get populated below
-            deviceStatus.right.taps = {};
+            // Gesture counts the device did not report stay unset.
+            const leftTaps = {};
+            const rightTaps = {};
             for (const field of GestureSchema.options) {
                 const data = rawDeviceData[field];
                 if (!data)
                     continue;
                 const taps = JSON.parse(data);
-                deviceStatus.left.taps[field] = taps.l;
-                deviceStatus.right.taps[field] = taps.r;
+                leftTaps[field] = taps.l;
+                rightTaps[field] = taps.r;
             }
+            deviceStatus.left.taps = leftTaps;
+            deviceStatus.right.taps = rightTaps;
         }
         catch (error) {
             logger.error(error);
