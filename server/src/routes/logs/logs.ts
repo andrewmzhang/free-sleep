@@ -115,8 +115,7 @@ router.get('/:filename', async (req, res) => {
         await fsPromises.access(fullPath, fs.constants.R_OK);
         logFilePath = fullPath;
         break;
-      } catch {
-
+      } catch { /* empty */
       }
     }
   }
