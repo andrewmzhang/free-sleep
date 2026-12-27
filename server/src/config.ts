@@ -5,7 +5,6 @@ import { getDataFolder } from './paths.js';
 
 // Adjustable base configuration file. Overridable via BASE_CONFIG_PATH; falls back to the default when unset or empty.
 const BASE_CONFIG_PATH_DEFAULT = '/persistent/AdjustableBaseConfiguration.json';
-const SPECIALIZATION_PATH = '/persistent/deviceinfo/specialization';
 const POD3_DAC_SOCK_PATH = '/deviceinfo/dac.sock';
 
 // Reads <data folder>/dac_sock_path.txt, which overrides the dac.sock location when present.
@@ -23,26 +22,6 @@ function readDacSockPathOverride(dataFolder: string): string | undefined {
   }
 }
 
-
-export enum DeviceSpecialization {
-  Pod = 'pod',
-  Pillow = 'pillow',
-  Unknown = 'unknown',
-}
-
-function readSpecialization(): DeviceSpecialization {
-  try {
-    const value = readFileSync(SPECIALIZATION_PATH, 'utf8').trim().toLowerCase();
-    if (value === DeviceSpecialization.Pod) return DeviceSpecialization.Pod;
-    if (value === DeviceSpecialization.Pillow) return DeviceSpecialization.Pillow;
-    logger.warn(`Unrecognized device specialization '${value}'`);
-  } catch (error) {
-    logger.debug(`Could not read device specialization: ${error}`);
-  }
-  return DeviceSpecialization.Unknown;
-}
-
-
 // Reads the environment only. Files and folders are touched later, by ensureDataFolders() or on first access of a getter.
 class Config {
   private static instance: Config;
@@ -51,7 +30,6 @@ class Config {
   public readonly remoteDevMode: boolean;
   public readonly baseConfigPath: string;
   private resolvedDacSockPath?: string;
-  private resolvedSpecialization?: DeviceSpecialization;
 
 
   private constructor() {
@@ -67,11 +45,6 @@ class Config {
   // Whether the adjustable base configuration file exists.
   public get initBase(): boolean {
     return existsSync(this.baseConfigPath);
-  }
-
-  public get specialization(): DeviceSpecialization {
-    this.resolvedSpecialization ??= readSpecialization();
-    return this.resolvedSpecialization;
   }
 
   public get dacSockPath(): string {

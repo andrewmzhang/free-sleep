@@ -30,6 +30,8 @@ const RawDeviceData = z.object({
   doubleTap: z.string().optional(),
   tripleTap: z.string().optional(),
   quadTap: z.string().optional(),
+  leftPillowLabel: z.string().optional(),
+  rightPillowLabel: z.string().optional(),
 });
 
 type RawDeviceDataType = z.infer<typeof RawDeviceData>;
@@ -184,6 +186,12 @@ export async function loadDeviceStatus(response: string, getGestures: boolean): 
     },
     waterLevel: rawDeviceData.waterLevel,
     isPriming: rawDeviceData.priming === 'true',
+    leftPillowLabel: rawDeviceData.leftPillowLabel === undefined || rawDeviceData.leftPillowLabel === 'null'
+      ? null
+      : rawDeviceData.leftPillowLabel.replace(/^"|"$/g, ''),
+    rightPillowLabel: rawDeviceData.rightPillowLabel === undefined || rawDeviceData.rightPillowLabel === 'null'
+      ? null
+      : rawDeviceData.rightPillowLabel.replace(/^"|"$/g, ''),
     settings: decodeSettings(rawDeviceData.settings),
     wifiStrength: WIFI_SIGNAL_STRENGTH,
   };

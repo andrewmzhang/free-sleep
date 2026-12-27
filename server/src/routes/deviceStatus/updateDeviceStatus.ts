@@ -37,7 +37,9 @@ const updateSide = async (side: 'left' | 'right', sideStatus: DeepPartial<SideSt
   }
 
   if (isOn !== undefined) {
-    const onDuration = isOn ? '43200' : '0';
+    // Duration sent to the device when a side is turned on: 12 hours.
+    const TWELVE_HOURS_IN_SECONDS = (12 * 3600).toString(); // i.e. 43200
+    const onDuration = isOn ? TWELVE_HOURS_IN_SECONDS : '0';
     if (updateLeft) await executeFunction('LEFT_TEMP_DURATION', onDuration);
     if (updateRight) await executeFunction('RIGHT_TEMP_DURATION', onDuration);
   }
