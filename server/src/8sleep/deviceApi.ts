@@ -14,7 +14,7 @@ export async function executeFunction(command: FrankenCommand, arg = 'empty'): P
   // and the client will crash disconnecting from device-api - this is safe, it's correctly cleaned-up,
   // deviceApiLoop will take care of reconnecting to device-api
   const response = await franken.callFunction(command, arg);
-  logger.debug(response);
+  logger.debug('response:', response);
 
   return response;
 }

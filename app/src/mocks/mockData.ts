@@ -337,6 +337,8 @@ const createDeviceStatus = (): DeviceStatus => ({
     branch: 'main',
   },
   wifiStrength: 82,
+  leftPillowLabel: null,
+  rightPillowLabel: null,
 });
 
 // Demo base is always configured so the Elevation page and nav item appear.
