@@ -33,6 +33,8 @@ export const DeviceStatusSchema = z.object({
         branch: z.string(),
     }),
     wifiStrength: z.number(),
+    leftPillowLabel: z.string().nullable(),
+    rightPillowLabel: z.string().nullable(),
 }).strict();
 export var Version;
 (function (Version) {

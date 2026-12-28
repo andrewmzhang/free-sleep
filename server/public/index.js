@@ -70126,7 +70126,9 @@ objectType({
         version: stringType(),
         branch: stringType()
     }),
-    wifiStrength: numberType()
+    wifiStrength: numberType(),
+    leftPillowLabel: stringType().nullable(),
+    rightPillowLabel: stringType().nullable()
 }).strict();
 var Version = /* @__PURE__ */ function(Version) {
     Version["NotFound"] = "Version not found";
@@ -72375,12 +72377,12 @@ function BuildInfo() {
             variant: "caption",
             color: "text.secondary",
             component: "p",
-            title: "034787d0c7ae7ee9e40028b803f70a045a3179b5",
+            title: "807dfce08abf5fb3465792b019c2743aada4f34b",
             children: [
                 "Commit ",
-                "034787d0c7ae7ee9e40028b803f70a045a3179b5".slice(0, 7),
+                "807dfce08abf5fb3465792b019c2743aada4f34b".slice(0, 7),
                 " · ",
-                formatCommitDate("2026-12-24T01:04:18-06:00")
+                formatCommitDate("2026-12-27T18:17:25-06:00")
             ]
         })
     });
