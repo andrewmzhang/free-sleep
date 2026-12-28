@@ -10,8 +10,9 @@ if (inDev && !import.meta.env.VITE_POD_IP) {
     'ex: \'VITE_POD_IP=<YOUR_POD_IP> npm run dev\''
   );
 }
-const baseURL = inDev && import.meta.env.VITE_POD_IP ? `http://${import.meta.env.VITE_POD_IP}:3000` : `${window.location.origin}`;
-const pillowURL: string = import.meta.env.PILLOW_URL || baseURL;
+// Build-time defaults. The live values can be changed from the Settings page; see serverSelection.ts.
+const defaultBaseURL = inDev && import.meta.env.VITE_POD_IP ? `http://${import.meta.env.VITE_POD_IP}:3000` : `${window.location.origin}`;
+const defaultPillowURL: string = import.meta.env.PILLOW_URL || defaultBaseURL;
 
 type TimedRequestConfig = InternalAxiosRequestConfig & { startedAt?: number };
 
@@ -67,4 +68,4 @@ export const getApiClient = (origin: string): AxiosInstance => {
   return client;
 };
 
-export { baseURL, pillowURL };
+export { defaultBaseURL, defaultPillowURL };
