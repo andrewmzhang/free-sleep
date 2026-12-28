@@ -1,6 +1,8 @@
-import axios from './api';
+import { getApiClient } from './api';
+import { getActiveOrigin } from './serverSelection';
 import { useQuery } from '@tanstack/react-query';
 import { MovementRecord } from '../../../server/src/db/movementRecordSchema.ts';
+
 export type { MovementRecord };
 
 interface MovementQueryParams {
@@ -20,12 +22,9 @@ export const useMovementRecords = (params?: MovementQueryParams, enabled=true) =
       if (params?.endTime) queryParams.append('endTime', params.endTime);
       if (params?.side) queryParams.append('side', params.side);
 
-      const response = await axios.get<MovementRecord[]>(`/metrics/movement?${queryParams.toString()}`);
+      const response = await getApiClient(getActiveOrigin()).get<MovementRecord[]>(`/metrics/movement?${queryParams.toString()}`);
       return response.data;
     },
     enabled,
   });
 };
-
-
-

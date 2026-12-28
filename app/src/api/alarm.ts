@@ -1,7 +1,8 @@
-import axios from './api';
+import { getApiClient } from './api';
+import { getActiveOrigin } from './serverSelection';
 import type { AlarmJob } from '../../../server/src/db/schedulesSchema.ts';
 
 
 export const postAlarm = (alarmJob: AlarmJob) => {
-  return axios.post('/alarm', alarmJob);
+  return getApiClient(getActiveOrigin()).post('/alarm', alarmJob);
 };
