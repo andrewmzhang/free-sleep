@@ -295,7 +295,6 @@ ExecStart=/home/$USERNAME/.volta/bin/npm run start
 WorkingDirectory=$SERVER_DIR
 Restart=always
 User=$USERNAME
-Environment=PILLOW_URL=http://192.168.3.41:3000
 Environment=NODE_ENV=production
 Environment=LOG_LEVEL=warn
 Environment=VOLTA_HOME=/home/$USERNAME/.volta

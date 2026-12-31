@@ -59,12 +59,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # app/src/api imports server/src schemas, which resolve zod from server/node_modules
-      - name: Install dependencies (server)
-        if: matrix.package-name == 'app'
-        working-directory: server
-        run: npm ci
-
       - name: Lint
         run: npm run lint
 
