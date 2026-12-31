@@ -1,12 +1,22 @@
-import { Badge, Box, BottomNavigation, BottomNavigationAction, Button, LinearProgress, Typography } from '@mui/material';
-import { ReactElement, useMemo } from 'react';
+import {
+  Badge,
+  BottomNavigation,
+  BottomNavigationAction,
+  Box,
+  Button,
+  LinearProgress,
+  Typography
+} from '@mui/material';
+import { ReactElement, useEffect, useMemo } from 'react';
 import NightsStayOutlinedIcon from '@mui/icons-material/NightsStayOutlined';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '@state/appStore.tsx';
 import { useServerInfo } from '@api/serverInfo.ts';
 import { useBaseStatus } from '@api/baseControl.ts';
-import { ELEVATION_ROUTE, SETTINGS_ROUTE, PAGES, getPageForPath } from './pages';
+import { ELEVATION_ROUTE, getPageForPath, PAGES, SETTINGS_ROUTE } from './pages';
 import ConnectionBadge from './ConnectionBadge';
+import PillowConnectionBadge from './PillowConnectionBadge';
+import { ServerTabs, useServerSwitcher } from './ServerSwitcher';
 
 export default function Navbar() {
   const { pathname } = useLocation();
@@ -14,16 +24,22 @@ export default function Navbar() {
   const { isUpdating } = useAppStore();
   const { data: serverInfo, isError: versionError } = useServerInfo();
   const { data: baseStatus } = useBaseStatus();
+  const { showTabs: showServerTabs, target: serverTarget, switchServer } = useServerSwitcher();
 
   const updateAvailable = Boolean(serverInfo?.updateAvailable) && !versionError;
   const activePage = getPageForPath(pathname);
 
-  // Elevation is only offered when an elevation-capable base was detected.
-  const isElevationAvailable = baseStatus?.isConfigured === true;
+  // Elevation is only offered when an elevation-capable base was detected, and never on the pillow server.
+  const isElevationAvailable = baseStatus?.isConfigured === true && serverTarget === 'base';
   const visiblePages = useMemo(
     () => PAGES.filter(page => page.route !== ELEVATION_ROUTE || isElevationAvailable),
     [isElevationAvailable],
   );
+
+  // If Elevation is open (or opened by URL) while the pillow server is selected, leave the page.
+  useEffect(() => {
+    if (serverTarget === 'pillow' && activePage.route === ELEVATION_ROUTE) navigate('/', { replace: true });
+  }, [serverTarget, activePage.route, navigate]);
 
   // Use the same cached version check as Settings for both navigation layouts.
   const navigationIcon = (route: string, icon: ReactElement) => (
@@ -47,6 +63,7 @@ export default function Navbar() {
           flexDirection: 'column', borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.default', zIndex: 1100,
         } }
       >
+        { showServerTabs && <ServerTabs target={ serverTarget } onChange={ switchServer } sx={ { mb: 2 } }/> }
         <Box component={ Link } to="/" sx={ { display: 'flex', alignItems: 'center', gap: 1.25, p: 1, mb: 4, textDecoration: 'none' } }>
           <Box sx={ { display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: 1, bgcolor: 'action.selected' } }>
             <NightsStayOutlinedIcon sx={ { color: 'primary.main', fontSize: 20 } }/>
@@ -76,8 +93,25 @@ export default function Navbar() {
             </Button>
           )) }
         </Box>
-        <Box sx={ { mt: 'auto', px: 1, pt: 3 } }><ConnectionBadge/></Box>
+        <Box
+          sx={ { mt: 'auto', px: 1, pt: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 } }>
+          <ConnectionBadge/>
+          <PillowConnectionBadge/>
+        </Box>
       </Box>
+      { showServerTabs && (
+        <Box
+          component="header"
+          aria-label="Server switcher"
+          sx={ {
+            display: { xs: 'block', md: 'none' }, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1100,
+            borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.default',
+            pt: 'env(safe-area-inset-top)', px: 2.5, py: 1,
+          } }
+        >
+          <ServerTabs target={ serverTarget } onChange={ switchServer }/>
+        </Box>
+      ) }
       <Box
         component="nav"
         aria-label="Mobile navigation"

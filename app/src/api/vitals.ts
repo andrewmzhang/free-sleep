@@ -1,6 +1,8 @@
-import axios from './api';
+import { getApiClient } from './api';
+import { getActiveOrigin } from './serverSelection';
 import { useQuery } from '@tanstack/react-query';
 import { VitalsRecord, VitalsSummary } from '../../../server/src/db/vitalsRecordSchema';
+
 export type { VitalsRecord, VitalsSummary };
 
 interface VitalsRecordQueryParams {
@@ -20,7 +22,7 @@ export const useVitalsRecords = (params?: VitalsRecordQueryParams, enabled=true)
       if (params?.endTime) queryParams.append('endTime', params.endTime);
       if (params?.side) queryParams.append('side', params.side);
 
-      const response = await axios.get<VitalsRecord[]>(`/metrics/vitals?${queryParams.toString()}`);
+      const response = await getApiClient(getActiveOrigin()).get<VitalsRecord[]>(`/metrics/vitals?${queryParams.toString()}`);
       return response.data;
     },
     enabled,
@@ -38,9 +40,8 @@ export const useVitalsSummary = (params?: VitalsRecordQueryParams) => {
       if (params?.endTime) queryParams.append('endTime', params.endTime);
       if (params?.side) queryParams.append('side', params.side);
 
-      const response = await axios.get<VitalsSummary>(`/metrics/vitals/summary?${queryParams.toString()}`);
+      const response = await getApiClient(getActiveOrigin()).get<VitalsSummary>(`/metrics/vitals/summary?${queryParams.toString()}`);
       return response.data;
     },
   });
 };
-

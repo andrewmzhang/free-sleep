@@ -5,26 +5,28 @@ import type { SleepRecord } from '@api/sleepSchema.ts';
 import type { Jobs } from '@api/jobs.ts';
 import { BASE_PRESETS, type BasePosition, type BasePreset } from '@api/baseControl.ts';
 import {
-  getServices,
-  updateServices,
-  getSchedules,
-  updateSchedules,
-  getSettings,
-  updateSettings,
-  getDeviceStatus,
-  updateDeviceStatus,
-  getServerStatus,
+  filterByQuery,
   getBaseStatus,
+  getDeviceStatus,
+  getLogFiles,
+  getPillowDeviceStatus,
+  getSchedules,
+  getServerStatus,
+  getServices,
+  getSettings,
+  handleJobs,
+  listLogs,
+  listMovementRecords,
+  listSleepRecords,
+  listVitalsRecords,
+  MOCK_PILLOW_URL,
+  setSleepRecords,
   simulateBaseMovement,
   stopSimulatedBaseMovement,
-  listSleepRecords,
-  setSleepRecords,
-  listMovementRecords,
-  listVitalsRecords,
-  filterByQuery,
-  listLogs,
-  getLogFiles,
-  handleJobs,
+  updateDeviceStatus,
+  updateSchedules,
+  updateServices,
+  updateSettings,
 } from './mockData';
 
 type Side = 'left' | 'right';
@@ -47,6 +49,33 @@ const toFilters = (request: Request): Filters => {
 };
 
 const notFound = (message: string) => HttpResponse.json({ message }, { status: 404 });
+
+// Stream existing and newly appended demo log entries until the viewer disconnects.
+const streamLogs: Parameters<typeof sse>[1] = ({ params, request, client }) => {
+  const filename = String(params.filename);
+  const logStore = listLogs();
+  const initialLogs = deepClone(logStore[filename] ?? []);
+  if (!logStore[filename]) {
+    client.send({ event: 'message', data: JSON.stringify({ message: 'Log file not found' }) });
+    client.close();
+    return;
+  }
+
+  initialLogs.forEach((entry) => {
+    client.send({ event: 'message', data: JSON.stringify({ message: entry }) });
+  });
+  let lastIndex = initialLogs.length;
+  const interval = setInterval(() => {
+    const latest = listLogs()[filename] ?? [];
+    if (latest.length > lastIndex) {
+      latest.slice(lastIndex).forEach((entry) => {
+        client.send({ event: 'message', data: JSON.stringify({ message: entry }) });
+      });
+      lastIndex = latest.length;
+    }
+  }, 2000);
+  request.signal.addEventListener('abort', () => clearInterval(interval), { once: true });
+};
 
 export const handlers = [
   http.get('/api/services', async () => {
@@ -186,30 +215,24 @@ export const handlers = [
     await delay(120);
     return HttpResponse.json({ logs: getLogFiles() });
   }),
-  // Stream existing and newly appended demo log entries until the viewer disconnects.
-  sse('/api/logs/:filename', ({ params, request, client }) => {
-    const filename = String(params.filename);
-    const logStore = listLogs();
-    const initialLogs = deepClone(logStore[filename] ?? []);
-    if (!logStore[filename]) {
-      client.send({ data: JSON.stringify({ message: 'Log file not found' }) });
-      client.close();
-      return;
-    }
-
-    initialLogs.forEach((entry) => {
-      client.send({ data: JSON.stringify({ message: entry }) });
+  sse('/api/logs/:filename', streamLogs),
+  // Demo pillow server: its device status reports a pillow label, which makes the Base / Pillow switch appear.
+  http.get(`${MOCK_PILLOW_URL}/api/deviceStatus`, async () => {
+    await delay(120);
+    return HttpResponse.json(deepClone(getPillowDeviceStatus()));
+  }),
+  sse(`${MOCK_PILLOW_URL}/api/logs/:filename`, streamLogs),
+  // The pillow server has no base to control, so base-control routes fail there.
+  http.all(`${MOCK_PILLOW_URL}/api/base-control`, () => notFound('Not found')),
+  http.all(`${MOCK_PILLOW_URL}/api/base-control/*`, () => notFound('Not found')),
+  // Every other pillow request is answered by the base handlers above, re-issued against the local origin.
+  http.all(`${MOCK_PILLOW_URL}/api/*`, async ({ request }) => {
+    const url = new URL(request.url);
+    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.text();
+    return fetch(new URL(`${url.pathname}${url.search}`, window.location.origin), {
+      method: request.method,
+      headers: request.headers,
+      body,
     });
-    let lastIndex = initialLogs.length;
-    const interval = setInterval(() => {
-      const latest = listLogs()[filename] ?? [];
-      if (latest.length > lastIndex) {
-        latest.slice(lastIndex).forEach((entry) => {
-          client.send({ data: JSON.stringify({ message: entry }) });
-        });
-        lastIndex = latest.length;
-      }
-    }, 2000);
-    request.signal.addEventListener('abort', () => clearInterval(interval), { once: true });
   }),
 ];

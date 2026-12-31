@@ -1,11 +1,12 @@
-import axios from './api';
+import { getApiClient } from './api';
+import { getActiveOrigin } from './serverSelection';
 import { QueryObserverResult, useQuery } from '@tanstack/react-query';
 import { DeepPartial } from 'ts-essentials';
 import { DeviceStatus } from './deviceStatusSchema';
 
 
 export const getDeviceStatus = async () => {
-  return axios.get<DeviceStatus>('/deviceStatus');
+  return getApiClient(getActiveOrigin()).get<DeviceStatus>('/deviceStatus');
 };
 
 // Refetch function returned by useDeviceStatus, shared by components that refresh device status after a write.
@@ -22,7 +23,7 @@ export const useDeviceStatus = () => useQuery<DeviceStatus>({
 
 
 export const postDeviceStatus = (deviceStatus: DeepPartial<DeviceStatus>) => {
-  return axios.post('/deviceStatus', deviceStatus);
+  return getApiClient(getActiveOrigin()).post('/deviceStatus', deviceStatus);
 };
 
 

@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
-import { baseURL } from '@api/api';
-import { Paper, Typography, Box, MenuItem, Select, FormControl, InputLabel } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { getActiveOrigin, useServerSelection } from '@api/serverSelection';
+import { Box, FormControl, InputLabel, MenuItem, Paper, Select, Typography } from '@mui/material';
 import PageContainer from '../../PageContainer.tsx';
 import { useTheme } from '@mui/material/styles';
 import axios from 'axios';
@@ -20,12 +20,14 @@ export default function LogsPage() {
   const logsEndRef = useRef<HTMLDivElement | null>(null);
   const isUserAtBottom = useRef(true);
   const theme = useTheme();
+  // Re-fetch logs when the selected server changes
+  const target = useServerSelection((state) => state.target);
 
   // Fetch available log files
   useEffect(() => {
     const fetchLogFiles = async () => {
       try {
-        const response = await axios.get<{ logs: string[] }>(`${baseURL}/api/logs`);
+        const response = await axios.get<{ logs: string[] }>(`${getActiveOrigin()}/api/logs`);
         if (response.data.logs.length > 0) {
           setLogFiles(response.data.logs);
           setSelectedLog(response.data.logs[0]); // Default to the latest log file
@@ -35,14 +37,15 @@ export default function LogsPage() {
       }
     };
 
+    setLogs([]);
     fetchLogFiles();
-  }, []);
+  }, [target]);
 
   // Subscribe to log updates for the selected file
   useEffect(() => {
     if (!selectedLog) return;
 
-    const eventSource = new EventSource(`${baseURL}/api/logs/${selectedLog}`);
+    const eventSource = new EventSource(`${getActiveOrigin()}/api/logs/${selectedLog}`);
 
     eventSource.onmessage = (event: MessageEvent<string>) => {
       const logData = JSON.parse(event.data) as LogMessage;
@@ -56,7 +59,7 @@ export default function LogsPage() {
     return () => {
       eventSource.close();
     };
-  }, [selectedLog]); // Re-run when log file changes
+  }, [selectedLog, target]); // Re-run when log file or server changes
 
   // Track if user is at the bottom
   const handleScroll = () => {

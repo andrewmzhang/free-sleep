@@ -17,9 +17,11 @@ import SettingsHint from './SettingsHint.tsx';
 import DeviceSettingsSection from './DeviceSettingsSection/DeviceSettingsSection.tsx';
 import DeviceInfo from './DeviceSettingsSection/DeviceInfo.tsx';
 import DailyReboot from './DeviceSettingsSection/DailyReboot.tsx';
+import ServerConnectionSection from './ServerConnectionSection/ServerConnectionSection.tsx';
 import ErrorBoundary from '@components/ErrorBoundary.tsx';
 import PageHeader from '@components/PageHeader.tsx';
 import ConnectionBadge from '@components/ConnectionBadge.tsx';
+import PillowConnectionBadge from '@components/PillowConnectionBadge.tsx';
 
 export default function SettingsPage() {
   const { data: settings, refetch } = useSettings();
@@ -39,8 +41,14 @@ export default function SettingsPage() {
   return (
     <PageContainer sx={ { maxWidth: 760, gap: 2.5 } }>
       <PageHeader title="Settings">
-        <Box sx={ { display: { xs: 'flex', md: 'none' } } }><ConnectionBadge/></Box>
+        <Box sx={ { display: { xs: 'flex', md: 'none' }, gap: 1, flexWrap: 'wrap' } }>
+          <ConnectionBadge/>
+          <PillowConnectionBadge/>
+        </Box>
       </PageHeader>
+      <ErrorBoundary componentName="Server connection">
+        <ServerConnectionSection/>
+      </ErrorBoundary>
       <ErrorBoundary componentName="Device settings">
         <DeviceSettingsSection updateSettings={ updateSettings }/>
       </ErrorBoundary>
@@ -73,7 +81,9 @@ export default function SettingsPage() {
           </Box>
         </Section>
       </ErrorBoundary>
-      <FeaturesSection/>
+      <ErrorBoundary componentName="Features">
+        <FeaturesSection/>
+      </ErrorBoundary>
       <ErrorBoundary componentName="Device info">
         <Section title="Device" icon={ <MemoryOutlinedIcon/> }>
           <Box sx={ { display: 'flex', flexDirection: 'column', gap: 2.5 } }>

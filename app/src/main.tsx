@@ -1,6 +1,6 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { createRoot } from 'react-dom/client';
-import { CssBaseline } from '@mui/material';
+import { CssBaseline, GlobalStyles } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
@@ -12,7 +12,6 @@ import Layout from './components/Layout';
 import { AppStoreProvider } from '@state/appStore.tsx';
 import SchedulePage from './pages/SchedulePage/SchedulePage.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
-import { GlobalStyles } from '@mui/material';
 import SleepPage from './pages/DataPage/SleepPage/SleepPage.tsx';
 import DataPage from './pages/DataPage/DataPage.tsx';
 import VitalsPage from './pages/DataPage/VitalsPage/VitalsPage.tsx';
@@ -22,12 +21,12 @@ import LogsPage from './pages/DataPage/LogsPage/LogsPage.tsx';
 import StatusPage from './pages/StatusPage/StatusPage.tsx';
 import BaseControlPage from './pages/BaseControlPage/BaseControlPage.tsx';
 import {
-  TEMPERATURE_ROUTE,
+  DATA_ROUTE,
   ELEVATION_ROUTE,
   SCHEDULES_ROUTE,
-  DATA_ROUTE,
-  STATUS_ROUTE,
   SETTINGS_ROUTE,
+  STATUS_ROUTE,
+  TEMPERATURE_ROUTE,
 } from './components/pages';
 
 const queryClient = new QueryClient({
@@ -83,26 +82,10 @@ const App = () => {
 };
 
 
-async function enableMocking() {
-  if (import.meta.env.VITE_ENV !== 'demo') {
-    return;
-  }
-  // eslint-disable-next-line no-console
-  console.info('Enabling MSW worker!');
-
-  const { worker } = await import('./mocks/browser');
-
-  // `worker.start()` returns a Promise that resolves
-  // once the Service Worker is up and ready to intercept requests.
-  return worker.start();
-}
-
-enableMocking().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <ErrorBoundary componentName='App'>
-        <App />
-      </ErrorBoundary>
-    </StrictMode>
-  );
-});
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ErrorBoundary componentName='App'>
+      <App/>
+    </ErrorBoundary>
+  </StrictMode>
+);

@@ -555,6 +555,15 @@ export const updateDeviceStatus = (partial: Partial<DeviceStatus>) => {
   return deviceStatus;
 };
 
+// Demo pillow server. It is a second server in the same shape as the base server, and its device status
+// reports a pillow label, which is what makes the Base / Pillow switch appear.
+export const MOCK_PILLOW_URL = 'http://pillow.mock:3000';
+export const getPillowDeviceStatus = (): DeviceStatus => ({
+  ...createDeviceStatus(),
+  leftPillowLabel: 'Demo pillow',
+  rightPillowLabel: null,
+});
+
 export const getServerStatus = () => serverStatus;
 export const setServerStatus = (next: ServerStatus) => {
   serverStatus = clone(next);

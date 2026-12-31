@@ -6,17 +6,12 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Slide from '@mui/material/Slide';
 import { TransitionProps } from '@mui/material/transitions';
-import { useState, forwardRef, type ReactElement, type Ref } from 'react';
+import { forwardRef, type ReactElement, type Ref, useState } from 'react';
 import currentServerInfo from '../../../../../server/src/serverInfo.json';
 
 import { postJobs } from '@api/jobs.ts';
 import { getLatestVersion, useServerInfo } from '@api/serverInfo.ts';
 import { getDeviceStatus } from '@api/deviceStatus.ts';
-
-// Hack for demo app
-if (import.meta.env.VITE_ENV === 'demo') {
-  currentServerInfo.version = '1.0.0';
-}
 
 const Transition = forwardRef(function Transition(
   props: TransitionProps & {

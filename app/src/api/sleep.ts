@@ -1,4 +1,5 @@
-import axios from './api';
+import { getApiClient } from './api';
+import { getActiveOrigin } from './serverSelection';
 import { useQuery } from '@tanstack/react-query';
 import { SleepRecord } from '../../../server/src/db/sleepRecordsSchema.ts';
 
@@ -19,7 +20,7 @@ export const useSleepRecords = (params?: SleepRecordQueryParams) => {
       if (params?.endTime) queryParams.append('endTime', params.endTime);
       if (params?.side) queryParams.append('side', params.side);
 
-      const response = await axios.get<SleepRecord[]>(`/metrics/sleep?${queryParams.toString()}`);
+      const response = await getApiClient(getActiveOrigin()).get<SleepRecord[]>(`/metrics/sleep?${queryParams.toString()}`);
       return response.data;
     },
   });
@@ -27,10 +28,10 @@ export const useSleepRecords = (params?: SleepRecordQueryParams) => {
 
 
 export const deleteSleepRecord = async (id: number): Promise<void> => {
-  await axios.delete(`/metrics/sleep/${id}`);
+  await getApiClient(getActiveOrigin()).delete(`/metrics/sleep/${id}`);
 };
 
 
 export const updateSleepRecord = async (id: number, updates: Partial<SleepRecord>) => {
-  return axios.put<SleepRecord>(`/metrics/sleep/${id}`, updates);
+  return getApiClient(getActiveOrigin()).put<SleepRecord>(`/metrics/sleep/${id}`, updates);
 };

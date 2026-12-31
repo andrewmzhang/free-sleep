@@ -10,7 +10,9 @@ export default function Layout() {
       <Box
         component="main"
         sx={ {
-          ml: { md: '224px' }, minWidth: 0, pt: 'env(safe-area-inset-top)',
+          ml: { md: '224px' }, minWidth: 0,
+          // On mobile, clear the fixed server switcher bar (tabs + padding) below the safe area.
+          pt: { xs: 'calc(60px + env(safe-area-inset-top))', md: 'env(safe-area-inset-top)' },
           pb: { xs: 'calc(88px + env(safe-area-inset-bottom))', md: 5 },
         } }
       >
