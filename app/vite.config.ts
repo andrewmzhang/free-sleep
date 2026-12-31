@@ -1,9 +1,33 @@
 import { execFileSync } from 'node:child_process';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const isDemoMode = process.env.VITE_ENV === 'demo';
+
+// The app is a single-page app, so Vite would otherwise answer /api/* with index.html.
+// The API lives on the server, so any /api/* request that reaches the app's dev or preview server is a 404.
+const apiNotFoundMiddleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+  const path = req.url?.split('?')[0] ?? '';
+  if (path === '/api' || path.startsWith('/api/')) {
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('Not Found');
+    return;
+  }
+  next();
+};
+
+const apiNotFound = {
+  name: 'api-not-found',
+  configureServer(server: { middlewares: { use: (fn: typeof apiNotFoundMiddleware) => void } }) {
+    server.middlewares.use(apiNotFoundMiddleware);
+  },
+  configurePreviewServer(server: { middlewares: { use: (fn: typeof apiNotFoundMiddleware) => void } }) {
+    server.middlewares.use(apiNotFoundMiddleware);
+  },
+};
 
 // HEAD commit of the repository at build time. Falls back to 'unknown' when git is unavailable
 // (for example, when building from a source tarball).
@@ -37,7 +61,7 @@ const spacesOnlyOutput = {
 };
 
 export default defineConfig({
-  plugins: [react(), spacesOnlyOutput],
+  plugins: [react(), spacesOnlyOutput, apiNotFound],
   resolve: {
     tsconfigPaths: true,
   },

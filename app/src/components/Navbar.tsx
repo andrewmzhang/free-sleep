@@ -15,6 +15,7 @@ import { useServerInfo } from '@api/serverInfo.ts';
 import { useBaseStatus } from '@api/baseControl.ts';
 import { ELEVATION_ROUTE, getPageForPath, PAGES, SETTINGS_ROUTE } from './pages';
 import ConnectionBadge from './ConnectionBadge';
+import PillowConnectionBadge from './PillowConnectionBadge';
 import { ServerTabs, useServerSwitcher } from './ServerSwitcher';
 
 export default function Navbar() {
@@ -92,7 +93,11 @@ export default function Navbar() {
             </Button>
           )) }
         </Box>
-        <Box sx={ { mt: 'auto', px: 1, pt: 3 } }><ConnectionBadge/></Box>
+        <Box
+          sx={ { mt: 'auto', px: 1, pt: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 } }>
+          <ConnectionBadge/>
+          <PillowConnectionBadge/>
+        </Box>
       </Box>
       { showServerTabs && (
         <Box

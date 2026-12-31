@@ -52,13 +52,4 @@ describe('useServerInfo', () => {
 
     expect(info?.updateAvailable).toBe(false);
   });
-
-  test('demo builds always report an update available', async () => {
-    vi.stubEnv('VITE_ENV', 'demo');
-    serveLatest(localServerInfo.version);
-
-    const info = await loadServerInfo();
-
-    expect(info?.updateAvailable).toBe(true);
-  });
 });

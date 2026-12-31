@@ -1,5 +1,5 @@
 import { Component, ErrorInfo as ReactErrorInfo, PropsWithChildren } from 'react';
-import { Alert, Typography } from '@mui/material';
+import { Alert } from '@mui/material';
 
 
 type ErrorInfo = {
@@ -13,34 +13,11 @@ type ErrorMessageProps = {
 }
 
 
-const ErrorMessage = ({ componentName, errorInfo }: ErrorMessageProps) => {
-  if (errorInfo && import.meta.env.VITE_ENV === 'dev') {
-    const errorMessage =
-      errorInfo?.error instanceof Error
-        ? errorInfo.error.message
-        : typeof errorInfo?.error === 'string'
-          ? errorInfo.error
-          : '';
-
-    return (
-      <Alert severity='error'>
-
-        <Typography sx={ { color: 'text.secondary', fontFamily: 'monospace' } }>
-          ERROR: &nbsp;
-          { errorMessage }
-          <br />
-          { errorInfo.componentStack }
-        </Typography>
-      </Alert>
-    );
-  } else {
-    return (
-      <Alert severity='error'>
-        { componentName } failed to load
-      </Alert>
-    );
-  }
-};
+const ErrorMessage = ({ componentName }: Pick<ErrorMessageProps, 'componentName'>) => (
+  <Alert severity='error'>
+    { componentName } failed to load
+  </Alert>
+);
 
 type ErrorBoundaryProps = PropsWithChildren<Pick<ErrorMessageProps, 'componentName'>>;
 type ErrorBoundaryState = { errorInfo?: ErrorInfo };
@@ -60,7 +37,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
 
   render() {
     if (this.state.errorInfo) {
-      return <ErrorMessage componentName={ this.props.componentName } errorInfo={ this.state.errorInfo }/>;
+      return <ErrorMessage componentName={ this.props.componentName }/>;
     }
     return this.props.children;
   }

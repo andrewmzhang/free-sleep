@@ -26,3 +26,19 @@ export const usePillowAvailable = () => useQuery({
   refetchInterval: 30_000,
   retry: false,
 });
+
+// True when a pillow address is configured, meaning it differs from the base address.
+export const usePillowConfigured = () => useServerSelection((state) => state.pillowURL !== state.baseURL);
+
+// Device status from the pillow server itself, whichever server is active. Disabled when no pillow address is configured.
+export const usePillowDeviceStatus = () => {
+  const pillowURL = useServerSelection((state) => state.pillowURL);
+  const configured = usePillowConfigured();
+  return useQuery<DeviceStatus>({
+    queryKey: ['pillowDeviceStatus', pillowURL],
+    queryFn: async () => (await getApiClient(pillowURL).get<DeviceStatus>('/deviceStatus')).data,
+    enabled: configured,
+    refetchInterval: 30_000,
+    retry: false,
+  });
+};

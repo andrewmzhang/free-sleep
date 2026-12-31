@@ -5,7 +5,7 @@ import ServerConnectionSection from '../../src/pages/SettingsPage/ServerConnecti
 import { useServerSelection } from '@api/serverSelection.ts';
 
 const pillowField = () => screen.getByLabelText('Pillow server') as HTMLInputElement;
-const baseField = () => screen.getByLabelText('Base server') as HTMLInputElement;
+const baseField = () => screen.getByLabelText('Base server (pod IP)') as HTMLInputElement;
 
 describe('ServerConnectionSection', () => {
   afterEach(() => {
@@ -24,14 +24,25 @@ describe('ServerConnectionSection', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  test('a bare pod IP is saved as the base server on the pod port', () => {
+    renderWithProviders(<ServerConnectionSection/>);
+
+    fireEvent.change(baseField(), { target: { value: '192.168.1.50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(useServerSelection.getState().baseURL).toBe('http://192.168.1.50:3000');
+    expect(localStorage.getItem('baseUrl')).toBe('http://192.168.1.50:3000');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('an invalid address is not saved and shows an error', () => {
     const before = useServerSelection.getState().baseURL;
     renderWithProviders(<ServerConnectionSection/>);
 
-    fireEvent.change(baseField(), { target: { value: '192.168.1.50:3000' } });
+    fireEvent.change(baseField(), { target: { value: 'http://192.168.1.50:3000/api' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(screen.getByRole('alert').textContent).toContain('Enter a full address');
+    expect(screen.getByRole('alert').textContent).toContain('Enter a pod IP');
     expect(useServerSelection.getState().baseURL).toBe(before);
     expect(localStorage.getItem('baseUrl')).toBeNull();
   });

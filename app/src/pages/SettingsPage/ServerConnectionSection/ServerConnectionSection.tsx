@@ -9,11 +9,28 @@ import { normalizeServerUrl, useServerSelection } from '@api/serverSelection.ts'
 
 type ParsedAddress = { ok: true; value: string | null } | { ok: false };
 
+const POD_PORT = 3000;
+
+// Accepts a full address (http://192.168.1.50:3000) or just the pod's IP or host name (192.168.1.50, pod.local:3000).
+// A bare host uses http and the pod's port (3000).
+const normalizePodAddress = (input: string): string | null => {
+  const trimmed = input.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return normalizeServerUrl(trimmed);
+  if (/^[a-z0-9.-]+(:\d+)?$/i.test(trimmed)) {
+    return normalizeServerUrl(`http://${trimmed.includes(':') ? trimmed : `${trimmed}:${POD_PORT}`}`);
+  }
+  return null;
+};
+
 // An empty field means "use the default". The default itself is stored as null, so it is never kept as an override.
-const parseAddress = (input: string, defaultValue: string): ParsedAddress => {
+const parseAddress = (
+  input: string,
+  defaultValue: string,
+  normalize: (input: string) => string | null = normalizeServerUrl,
+): ParsedAddress => {
   const trimmed = input.trim();
   if (trimmed === '') return { ok: true, value: null };
-  const origin = normalizeServerUrl(trimmed);
+  const origin = normalize(trimmed);
   if (origin === null) return { ok: false };
   return { ok: true, value: origin === defaultValue ? null : origin };
 };
@@ -42,7 +59,7 @@ export default function ServerConnectionSection() {
   };
 
   const save = () => {
-    const base = parseAddress(baseInput, defaultBaseURL);
+    const base = parseAddress(baseInput, defaultBaseURL, normalizePodAddress);
     const pillow = parseAddress(pillowInput, defaultPillowURL);
     if (!base.ok || !pillow.ok) {
       setHasError(true);
@@ -77,11 +94,11 @@ export default function ServerConnectionSection() {
           size="small"
           fullWidth
           type="url"
-          label="Base server"
+          label="Base server (pod IP)"
           value={ baseInput }
           placeholder={ defaultBaseURL }
-          helperText={ `Default: ${defaultBaseURL}` }
-          error={ hasError && !parseAddress(baseInput, defaultBaseURL).ok }
+          helperText={ `Pod IP or address. Default: ${defaultBaseURL}` }
+          error={ hasError && !parseAddress(baseInput, defaultBaseURL, normalizePodAddress).ok }
           onChange={ (event) => setBaseInput(event.target.value) }
         />
         <TextField
@@ -97,7 +114,8 @@ export default function ServerConnectionSection() {
         />
         { hasError && (
           <Typography variant="body2" role="alert" sx={ { color: 'error.main', fontSize: 12 } }>
-                Enter a full address such as http://192.168.1.50:3000. Use http or https, with no path.
+            Enter a pod IP such as 192.168.1.50, or a full address such as http://192.168.1.50:3000. Use http or https,
+            with no path.
           </Typography>
         ) }
         <Box sx={ { display: 'flex', justifyContent: 'flex-end', gap: 1 } }>
